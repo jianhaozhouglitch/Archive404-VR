@@ -1,6 +1,13 @@
 # 《第404号档案馆 VR》独立多子项目架构（Meta Quest WebXR 版）
 
-本项目基于原始作品 `e:\Archive404` 完整重构为 **Meta Quest 2 / 3 / 3S / Pro 兼容的 WebXR VR 架构**，并按场景彻底拆分为 **4 个完全独立、可单独开发和独立端口运行的子项目**，在主展厅贴掌入画时直接跨端口跳转至对应画作子项目，通关后再携带 URL 状态参数无缝同步回主展厅。
+> **在线直接体验（GitHub Pages 官方 HTTPS，支持 Meta Quest 浏览器与 PC 桌面直开）**：
+> - **总入口（4 场景选择页）**：https://jianhaozhouglitch.github.io/Archive404-VR/
+> - **主展厅 · 第404号档案馆**：https://jianhaozhouglitch.github.io/Archive404-VR/projects/00-gallery-hub/
+> - **子项目 I · 《阿尔勒的卧室》VR**：https://jianhaozhouglitch.github.io/Archive404-VR/projects/01-bedroom-vr/
+> - **子项目 II · 《戈尔康达》VR**：https://jianhaozhouglitch.github.io/Archive404-VR/projects/02-golconda-vr/
+> - **子项目 III · 《夜游者》VR**：https://jianhaozhouglitch.github.io/Archive404-VR/projects/03-nighthawks-vr/
+
+本项目基于原始作品 `e:\Archive404` 完整重构为 **Meta Quest 2 / 3 / 3S / Pro 兼容的 WebXR VR 架构**，并按场景彻底拆分为 **4 个完全独立、可单独开发和独立端口运行的子项目**，在主展厅贴掌入画时直接跨子项目跳转，通关后再携带 URL 状态参数无缝同步回主展厅。
 
 ---
 

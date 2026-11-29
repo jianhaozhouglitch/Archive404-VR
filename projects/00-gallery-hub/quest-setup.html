@@ -105,14 +105,25 @@
   </div>
 
   <script type="module">
+    import { isStaticPathHosting, resolveChapterOrigin, getRememberedHubOrigin } from './vendor/vr-kit/archiveState.js';
+
+    const staticMode = isStaticPathHosting();
     const isHttps = location.protocol === 'https:';
     const host = location.hostname;
-    const nodes = [
-      { id: '00-gallery-hub', title: '主展厅 · 记忆画廊', port: isHttps ? 8440 : 8040 },
-      { id: '01-bedroom-vr', title: '子项目 I · 阿尔勒的卧室', port: isHttps ? 8441 : 8041 },
-      { id: '02-golconda-vr', title: '子项目 II · 戈尔康达', port: isHttps ? 8442 : 8042 },
-      { id: '03-nighthawks-vr', title: '子项目 III · 夜游者', port: isHttps ? 8443 : 8043 }
-    ];
+    const nodes = staticMode
+      ? [
+          { id: '00-gallery-hub', title: '主展厅 · 记忆画廊', url: new URL('./', location.href).toString(), probe: './project.config.json' },
+          { id: '01-bedroom-vr', title: '子项目 I · 阿尔勒的卧室', url: resolveChapterOrigin('bedroom'), probe: `${resolveChapterOrigin('bedroom')}project.config.json` },
+          { id: '02-golconda-vr', title: '子项目 II · 戈尔康达', url: resolveChapterOrigin('golconda'), probe: `${resolveChapterOrigin('golconda')}project.config.json` },
+          { id: '03-nighthawks-vr', title: '子项目 III · 夜游者', url: resolveChapterOrigin('nighthawks'), probe: `${resolveChapterOrigin('nighthawks')}project.config.json` }
+        ]
+      : [
+          { id: '00-gallery-hub', title: '主展厅 · 记忆画廊', url: `${location.protocol}//${host}:${isHttps ? 8440 : 8040}/`, probe: `${location.protocol}//${host}:${isHttps ? 8440 : 8040}/health` },
+          { id: '01-bedroom-vr', title: '子项目 I · 阿尔勒的卧室', url: `${location.protocol}//${host}:${isHttps ? 8441 : 8041}/`, probe: `${location.protocol}//${host}:${isHttps ? 8441 : 8041}/health` },
+          { id: '02-golconda-vr', title: '子项目 II · 戈尔康达', url: `${location.protocol}//${host}:${isHttps ? 8442 : 8042}/`, probe: `${location.protocol}//${host}:${isHttps ? 8442 : 8042}/health` },
+          { id: '03-nighthawks-vr', title: '子项目 III · 夜游者', url: `${location.protocol}//${host}:${isHttps ? 8443 : 8043}/`, probe: `${location.protocol}//${host}:${isHttps ? 8443 : 8043}/health` }
+        ];
+    void getRememberedHubOrigin;
 
     async function checkEnv() {
       const box = document.getElementById('envPills');
@@ -123,7 +134,7 @@
       }
       const isQuest = /OculusBrowser|Quest/i.test(navigator.userAgent || '');
       box.innerHTML = [
-        `<span class="pill">当前地址：<code>${location.origin}</code></span>`,
+        `<span class="pill">运行模式：<strong>${staticMode ? '在线 HTTPS 静态部署 (GitHub Pages)' : '本地 4 独立端口模式'}</strong></span>`,
         `<span class="pill">安全上下文：${secure ? '<strong class="ok">✓ 已满足 (WebXR 可用)</strong>' : '<strong class="err">✗ 非安全上下文（请改用 HTTPS 或 localhost）</strong>'}</span>`,
         `<span class="pill">WebXR immersive-vr：${xrOk ? '<strong class="ok">✓ 已检测到 VR 设备</strong>' : '○ 当前为桌面浏览器'}</span>`,
         `<span class="pill">设备识别：${isQuest ? '<strong class="ok">Meta Quest 浏览器</strong>' : 'PC / 移动浏览器'}</span>`
@@ -134,30 +145,31 @@
       const grid = document.getElementById('nodesGrid');
       grid.innerHTML = '';
       for (const n of nodes) {
-        const origin = `${location.protocol}//${host}:${n.port}`;
         const card = document.createElement('div');
         card.className = 'node';
         card.innerHTML = `
           <h3>${n.title}</h3>
-          <div><code>${origin}</code></div>
-          <div class="status" id="st-${n.id}">正在探测 /health…</div>
+          <div><code style="word-break:break-all">${n.url}</code></div>
+          <div class="status" id="st-${n.id}">正在探测在线状态…</div>
           <div>
-            <a class="btn" href="${origin}/" target="_blank" rel="noopener">独立打开 / 首次信任</a>
+            <a class="btn" href="${n.url}">直接进入该独立子项目</a>
           </div>
         `;
         grid.appendChild(card);
 
-        fetch(`${origin}/health`, { mode: 'cors', cache: 'no-store' })
+        fetch(n.probe, { mode: 'cors', cache: 'no-store' })
           .then(r => r.ok ? r.json() : Promise.reject())
           .then(() => {
             const st = document.getElementById(`st-${n.id}`);
             st.className = 'status ok';
-            st.textContent = '✓ 独立子项目在线就绪';
+            st.textContent = staticMode ? '✓ 在线子项目已就绪（官方 HTTPS）' : '✓ 独立子项目在线就绪';
           })
           .catch(() => {
             const st = document.getElementById(`st-${n.id}`);
             st.className = 'status err';
-            st.textContent = isHttps
+            st.textContent = staticMode
+              ? '✗ 资源尚未就绪（请稍候 GitHub Actions 部署完成）'
+              : isHttps
               ? '✗ 离线或尚未信任该端口证书（点击下方按钮信任）'
               : '✗ 子项目未启动（请运行 Start-All-VR.cmd）';
           });

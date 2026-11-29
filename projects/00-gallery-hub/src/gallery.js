@@ -15,7 +15,8 @@ import {
   isAllRelicsPlaced,
   unlockAllForPreview,
   buildChapterJumpUrl,
-  resolveChapterOrigin
+  resolveChapterOrigin,
+  isStaticPathHosting
 } from '../vendor/vr-kit/archiveState.js';
 import { buildGalleryEnvironment, drawPlaque } from './architecture.js';
 import { createPaintSwirlSystem } from './shaders.js';
@@ -157,30 +158,35 @@ export async function startGallery() {
   const tmpVec = new THREE.Vector3();
   const projVec = new THREE.Vector3();
 
-  // ================= 独立子项目健康探活（封面显示 3 个独立子项目端口状态） =================
+  // ================= 独立子项目健康探活（兼容本地多端口 + GitHub Pages 在线静态托管） =================
   async function probeSubprojects() {
     const bar = el('subprojectStatus');
     if (!bar) return;
     bar.innerHTML = '';
+    const staticMode = isStaticPathHosting();
     for (const ch of CHAPTERS) {
-      const origin = resolveChapterOrigin(ch.id, config);
+      const baseUrl = resolveChapterOrigin(ch.id, config);
+      const parsed = new URL(baseUrl);
+      const tag = staticMode ? '在线子项目' : `:${parsed.port}`;
       const badge = document.createElement('a');
       badge.className = 'sp-badge checking';
       badge.href = buildChapterJumpUrl(ch.id, state, { vr: false, config });
-      badge.target = '_blank';
-      badge.rel = 'noopener';
-      badge.textContent = `${ch.roman} · ${ch.title} (${new URL(origin).port}) 检测中…`;
+      badge.textContent = `${ch.roman} · ${ch.title} (${tag}) 检测中…`;
       bar.appendChild(badge);
 
-      fetch(`${origin}/health`, { mode: 'cors', cache: 'no-store' })
+      const probeUrl = staticMode
+        ? new URL('./project.config.json', baseUrl).toString()
+        : new URL('/health', baseUrl).toString();
+
+      fetch(probeUrl, { mode: 'cors', cache: 'no-store' })
         .then(r => (r.ok ? r.json() : Promise.reject()))
         .then(() => {
           badge.className = 'sp-badge online';
-          badge.textContent = `● ${ch.roman} · ${ch.title} (:${new URL(origin).port} 在线)`;
+          badge.textContent = `● ${ch.roman} · ${ch.title} (${staticMode ? '点击直达' : `:${parsed.port} 在线`})`;
         })
         .catch(() => {
           badge.className = 'sp-badge offline';
-          badge.textContent = `○ ${ch.roman} · ${ch.title} (:${new URL(origin).port} 未启动/需先信任证书)`;
+          badge.textContent = `○ ${ch.roman} · ${ch.title} (${staticMode ? '部署中' : `:${parsed.port} 未启动/需先信任证书`})`;
         });
     }
   }
@@ -682,7 +688,9 @@ export async function startGallery() {
           label: '集齐三信物 · 预览尾声暖木馆',
           onClick: () => {
             unlockAllForPreview();
-            xr.navigateSafely(window.location.origin + '/?vr=' + (xr.isPresenting() ? '1' : '0'));
+            const reloadUrl = new URL('./index.html', window.location.href);
+            if (xr.isPresenting()) reloadUrl.searchParams.set('vr', '1');
+            xr.navigateSafely(reloadUrl.toString());
           }
         },
         {

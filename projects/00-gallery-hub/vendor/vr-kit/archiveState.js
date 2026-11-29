@@ -1,8 +1,10 @@
-// 《第404号档案馆 VR》跨独立子项目（跨端口）记忆档案状态管理与路由跳转 SDK
-// 支持 4 个独立端口子项目之间通过 URL 参数 + localStorage 无缝同步修复进度、记忆信物与 VR 舒适度偏好
+// 《第404号档案馆 VR》跨独立子项目记忆档案状态管理与路由跳转 SDK
+// 自动兼容两种运行模式：
+// 1. 本地 4 独立端口模式（8040~8043 HTTP / 8440~8443 HTTPS，跨端口 URL 参数同步）
+// 2. 在线静态托管模式（如 GitHub Pages /projects/00-gallery-hub/ ↔ /projects/01~03/，自带官方受信任 HTTPS）
 
 export const STORAGE_KEY = 'archive404_vr_state_v2';
-export const HUB_ORIGIN_KEY = 'archive404_vr_hub_origin';
+export const HUB_URL_KEY = 'archive404_vr_hub_url';
 
 export const DEFAULT_PORTS = {
   hub: { http: 8040, https: 8440 },
@@ -10,6 +12,8 @@ export const DEFAULT_PORTS = {
   golconda: { http: 8042, https: 8442 },
   nighthawks: { http: 8043, https: 8443 }
 };
+
+const MULTI_PORT_SET = new Set(['8040', '8041', '8042', '8043', '8440', '8441', '8442', '8443']);
 
 export const CHAPTERS = [
   {
@@ -75,6 +79,37 @@ export const CHAPTER_MAP = Object.fromEntries(CHAPTERS.map(c => [c.id, c]));
 
 let cachedProjectConfig = null;
 
+export function isStaticPathHosting() {
+  if (typeof window === 'undefined') return false;
+  if (/\/projects\/[^/]+(?:\/|$)/.test(window.location.pathname)) return true;
+  const port = window.location.port;
+  if (port && MULTI_PORT_SET.has(port)) return false;
+  if (!port || port === '443' || port === '80') return true;
+  return false;
+}
+
+function getProjectsRootUrl() {
+  const href = window.location.href;
+  const match = window.location.pathname.match(/^(.*?\/projects)\/[^/]+(?:\/|$)/);
+  if (match) {
+    return `${window.location.origin}${match[1]}/`;
+  }
+  const base = new URL('./', href);
+  return new URL('./projects/', base).toString();
+}
+
+function normalizeDirUrl(rawUrl) {
+  const u = new URL(rawUrl, window.location.href);
+  u.search = '';
+  u.hash = '';
+  if (u.pathname.endsWith('/index.html')) {
+    u.pathname = u.pathname.slice(0, -'index.html'.length);
+  } else if (!u.pathname.endsWith('/')) {
+    u.pathname += '/';
+  }
+  return u.toString();
+}
+
 export async function loadProjectConfig() {
   if (cachedProjectConfig) return cachedProjectConfig;
   try {
@@ -87,9 +122,9 @@ export async function loadProjectConfig() {
   cachedProjectConfig = {
     hub: { httpPort: DEFAULT_PORTS.hub.http, httpsPort: DEFAULT_PORTS.hub.https },
     chapters: {
-      bedroom: { httpPort: DEFAULT_PORTS.bedroom.http, httpsPort: DEFAULT_PORTS.bedroom.https },
-      golconda: { httpPort: DEFAULT_PORTS.golconda.http, httpsPort: DEFAULT_PORTS.golconda.https },
-      nighthawks: { httpPort: DEFAULT_PORTS.nighthawks.http, httpsPort: DEFAULT_PORTS.nighthawks.https }
+      bedroom: { projectDir: '01-bedroom-vr', httpPort: DEFAULT_PORTS.bedroom.http, httpsPort: DEFAULT_PORTS.bedroom.https },
+      golconda: { projectDir: '02-golconda-vr', httpPort: DEFAULT_PORTS.golconda.http, httpsPort: DEFAULT_PORTS.golconda.https },
+      nighthawks: { projectDir: '03-nighthawks-vr', httpPort: DEFAULT_PORTS.nighthawks.http, httpsPort: DEFAULT_PORTS.nighthawks.https }
     }
   };
   return cachedProjectConfig;
@@ -112,9 +147,9 @@ export function createInitialState() {
     visitedGallery: false,
     muted: false,
     vrPrefs: {
-      turnMode: 'snap', // 'snap' | 'smooth'
+      turnMode: 'snap',
       vignette: true,
-      vrQuality: 'balanced' // 'smooth' | 'balanced' | 'high'
+      vrQuality: 'balanced'
     }
   };
 }
@@ -157,7 +192,6 @@ export function resetState() {
   return fresh;
 }
 
-// 紧凑 URL 状态编码（跨端口跳转无损传递所有进度与 VR 舒适度设置）
 export function encodeStateParam(state) {
   const s = normalizeState(state);
   const compact = {
@@ -207,27 +241,26 @@ export function decodeStateParam(token) {
 
 export function getRememberedHubOrigin(config = null) {
   try {
-    const saved = window.sessionStorage.getItem(HUB_ORIGIN_KEY);
+    const saved = window.sessionStorage.getItem(HUB_URL_KEY);
     if (saved) return saved;
   } catch {}
-  const isHttps = window.location.protocol === 'https:';
   const cfgHub = config?.hub || {};
-  if (cfgHub.url) return cfgHub.url.replace(/\/+$/, '');
+  if (cfgHub.url) return normalizeDirUrl(cfgHub.url);
+  if (isStaticPathHosting()) {
+    return `${getProjectsRootUrl()}00-gallery-hub/`;
+  }
+  const isHttps = window.location.protocol === 'https:';
   const port = isHttps ? (cfgHub.httpsPort || DEFAULT_PORTS.hub.https) : (cfgHub.httpPort || DEFAULT_PORTS.hub.http);
-  return `${window.location.protocol}//${window.location.hostname}:${port}`;
+  return `${window.location.protocol}//${window.location.hostname}:${port}/`;
 }
 
-export function rememberHubOrigin(origin) {
-  if (!origin) return;
+export function rememberHubOrigin(hubUrl) {
+  if (!hubUrl) return;
   try {
-    const clean = new URL(origin).origin;
-    window.sessionStorage.setItem(HUB_ORIGIN_KEY, clean);
+    window.sessionStorage.setItem(HUB_URL_KEY, normalizeDirUrl(hubUrl));
   } catch {}
 }
 
-/**
- * 页面启动时自动合并来自跨端口 URL 的进度、Hub 源地址与 VR 会话标记
- */
 export function bootstrapArchiveContext({ isHub = false, config = null } = {}) {
   const params = new URLSearchParams(window.location.search);
   const fromChapter = params.get('from') || '';
@@ -236,16 +269,15 @@ export function bootstrapArchiveContext({ isHub = false, config = null } = {}) {
   const hubParam = params.get('hub');
   const incoming = decodeStateParam(params.get('state'));
 
+  const currentHubUrl = normalizeDirUrl(window.location.href);
   if (isHub) {
-    rememberHubOrigin(window.location.origin);
+    rememberHubOrigin(currentHubUrl);
   } else if (hubParam) {
     rememberHubOrigin(hubParam);
   }
 
   let state = loadState();
   if (incoming) {
-    // 若是从 Hub 进入子项目，以 incoming 为权威（保留重置行为）；
-    // 若是从子项目返回 Hub，也合并刚刚修复的章节，防止丢进度
     if (!isHub) {
       state = incoming;
     } else {
@@ -280,25 +312,29 @@ export function bootstrapArchiveContext({ isHub = false, config = null } = {}) {
     fromChapter,
     justRestored,
     fromVR,
-    hubOrigin: isHub ? window.location.origin : getRememberedHubOrigin(config)
+    hubOrigin: isHub ? currentHubUrl : getRememberedHubOrigin(config)
   };
 }
 
 export function resolveChapterOrigin(chapterId, config = null) {
   const ch = CHAPTER_MAP[chapterId];
   const cfgEntry = config?.chapters?.[chapterId] || {};
-  if (cfgEntry.url) return cfgEntry.url.replace(/\/+$/, '');
+  if (cfgEntry.url) return normalizeDirUrl(cfgEntry.url);
+  if (isStaticPathHosting()) {
+    const dir = cfgEntry.projectDir || ch?.projectDir || '';
+    return `${getProjectsRootUrl()}${dir}/`;
+  }
   const isHttps = window.location.protocol === 'https:';
   const port = isHttps
     ? (cfgEntry.httpsPort || ch?.httpsPort || DEFAULT_PORTS[chapterId]?.https)
     : (cfgEntry.httpPort || ch?.httpPort || DEFAULT_PORTS[chapterId]?.http);
-  return `${window.location.protocol}//${window.location.hostname}:${port}`;
+  return `${window.location.protocol}//${window.location.hostname}:${port}/`;
 }
 
 export function buildChapterJumpUrl(chapterId, state, { vr = false, config = null } = {}) {
-  const origin = resolveChapterOrigin(chapterId, config);
-  const url = new URL('/', origin);
-  url.searchParams.set('hub', window.location.origin);
+  const base = resolveChapterOrigin(chapterId, config);
+  const url = new URL(base);
+  url.searchParams.set('hub', normalizeDirUrl(window.location.href));
   url.searchParams.set('state', encodeStateParam(state));
   if (vr) url.searchParams.set('vr', '1');
   return url.toString();
@@ -306,8 +342,8 @@ export function buildChapterJumpUrl(chapterId, state, { vr = false, config = nul
 
 export function buildHubReturnUrl({ fromChapter, justRestored = '', state = null, vr = false, config = null } = {}) {
   const currentState = state || loadState();
-  const hubOrigin = getRememberedHubOrigin(config);
-  const url = new URL('/', hubOrigin);
+  const hubBase = getRememberedHubOrigin(config);
+  const url = new URL(hubBase);
   if (fromChapter) url.searchParams.set('from', fromChapter);
   if (justRestored) url.searchParams.set('justRestored', justRestored);
   url.searchParams.set('state', encodeStateParam(currentState));

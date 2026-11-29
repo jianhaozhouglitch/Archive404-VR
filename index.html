@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0f151c">
+  <link rel="icon" href="data:,">
+  <title>第404号档案馆 VR · 在线场景入口</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c1118;
+      --card: rgba(20, 28, 38, 0.86);
+      --border: rgba(235, 198, 128, 0.24);
+      --gold: #ecc476;
+      --text: #f3f6fa;
+      --muted: #b6c3d1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 20% 10%, rgba(72, 108, 148, 0.25), transparent 55%),
+        radial-gradient(ellipse at 85% 90%, rgba(212, 158, 76, 0.2), transparent 55%),
+        var(--bg);
+      padding: 36px 20px 56px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .hero {
+      text-align: center;
+      margin-bottom: 34px;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+      border: 1px solid rgba(236, 196, 118, 0.35);
+      padding: 5px 14px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(30px, 5vw, 44px);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+    .lead {
+      max-width: 720px;
+      margin: 0 auto 22px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.75;
+    }
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 26px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #f1cf88, #d8a24c);
+      color: #151b22;
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      box-shadow: 0 10px 28px rgba(226, 174, 86, 0.28);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 32px rgba(226, 174, 86, 0.38);
+    }
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      padding: 12px 20px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #eef3f8;
+      font-size: 14px;
+      text-decoration: none;
+      transition: background 0.16s ease;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.13); }
+    .xr-status {
+      font-size: 13px;
+      color: #9edbb9;
+      min-height: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(238px, 1fr));
+      gap: 18px;
+      margin-top: 24px;
+    }
+    .scene-card {
+      display: flex;
+      flex-direction: column;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .scene-card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(242, 206, 134, 0.7);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.36);
+    }
+    .thumb {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      background: #17212d;
+      overflow: hidden;
+    }
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+    .scene-card:hover .thumb img { transform: scale(1.04); }
+    .badge {
+      position: absolute;
+      left: 12px;
+      top: 12px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(12, 18, 26, 0.82);
+      border: 1px solid rgba(236, 196, 118, 0.48);
+      color: var(--gold);
+    }
+    .body {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+    }
+    .body h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      color: #fffaf0;
+    }
+    .artist {
+      font-size: 12px;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+    .desc {
+      margin: 0 0 14px;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--muted);
+      flex: 1;
+    }
+    .enter-link {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+    .tips {
+      margin-top: 28px;
+      padding: 18px 22px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.75;
+    }
+    .tips strong { color: #f6e4be; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <div class="tag">ARCHIVE 404 VR · WEBXR 独立多子项目</div>
+      <h1>第404号档案馆 VR</h1>
+      <p class="lead">
+        潜入阿尔茨海默症老画家的纯白潜意识画廊，伸手贴合噪点或扣动 Meta Quest 扳机跃迁至三幅世界名画的独立 3D Gaussian Splatting 子项目中，找回三件记忆信物，点亮暖木美术馆尾声。
+      </p>
+      <div class="hero-actions">
+        <a class="btn-primary" href="./projects/00-gallery-hub/">进入主展厅（完整剧情体验） →</a>
+        <a class="btn-ghost" href="./projects/00-gallery-hub/quest-setup.html">Meta Quest 联调诊断页</a>
+        <a class="btn-ghost" href="https://github.com/jianhaozhouglitch/Archive404-VR" target="_blank" rel="noopener">GitHub 源码仓库</a>
+      </div>
+      <div class="xr-status" id="xrStatus">正在检测当前浏览器 WebXR 环境…</div>
+    </header>
+
+    <section class="grid" aria-label="四个独立 VR 场景入口">
+      <a class="scene-card" href="./projects/00-gallery-hub/">
+        <div class="thumb">
+          <img src="./projects/00-gallery-hub/assets/portrait.jpg" alt="第404号档案馆主展厅" loading="eager">
+          <span class="badge">主展厅 · 00-gallery-hub</span>
+        </div>
+        <div class="body">
+          <h2>纯白画廊 / 暖木美术馆</h2>
+          <div class="artist">记忆枢纽 · 贴掌入画 & 尾声真相显影</div>
+          <p class="desc">从冷白极简虚拟美术馆出发，伸手触碰或激光点击三幅噪点画作跃迁至独立子项目，集齐三件信物解锁温暖木质展厅尾声。</p>
+          <span class="enter-link">直接进入主展厅 →</span>
+        </div>
+      </a>
+
+      <a class="scene-card" href="./projects/01-bedroom-vr/">
+        <div class="thumb">
+          <img src="./projects/00-gallery-hub/assets/bedroom.jpg" alt="梵高 阿尔勒的卧室" loading="eager">
+          <span class="badge">子项目 I · 01-bedroom-vr</span>
+        </div>
+        <div class="body">
+          <h2>阿尔勒的卧室</h2>
+          <div class="artist">文森特·梵高 · 1888（3DGS 112 MB）</div>
+          <p class="desc">寻找红床毯上的黄铜钥匙、拉开木柜抽屉、亲手握起向日葵花束插入蓝花瓶，回收记忆信物「黄铜旧钥匙」。</p>
+          <span class="enter-link">直接进入子项目 I →</span>
+        </div>
+      </a>
+
+      <a class="scene-card" href="./projects/02-golconda-vr/">
+        <div class="thumb">
+          <img src="./projects/00-gallery-hub/assets/golconda.jpg" alt="马格里特 戈尔康达" loading="eager">
+          <span class="badge">子项目 II · 02-golconda-vr</span>
+        </div>
+        <div class="body">
+          <h2>戈尔康达</h2>
+          <div class="artist">勒内·马格里特 · 1953（3DGS 64 MB）</div>
+          <p class="desc">穿过红屋顶门洞并腾空飞行，在 25 位浮空礼帽绅士中寻找金光线索，收下 Phillies 咖啡券与「八音盒机芯」。</p>
+          <span class="enter-link">直接进入子项目 II →</span>
+        </div>
+      </a>
+
+      <a class="scene-card" href="./projects/03-nighthawks-vr/">
+        <div class="thumb">
+          <img src="./projects/00-gallery-hub/assets/nighthawks.jpg" alt="霍珀 夜游者" loading="eager">
+          <span class="badge">子项目 III · 03-nighthawks-vr</span>
+        </div>
+        <div class="body">
+          <h2>夜游者 · 最后一杯咖啡</h2>
+          <div class="artist">爱德华·霍珀 · 1942（3DGS 32 MB）</div>
+          <p class="desc">推开深夜街角酒馆木门、亲手斟满热咖啡、伸出双手握住吧台女士掌心，点亮暖光并收下「素圈银戒指」。</p>
+          <span class="enter-link">直接进入子项目 III →</span>
+        </div>
+      </a>
+    </section>
+
+    <aside class="tips">
+      <strong>Meta Quest 2 / 3 / 3S / Pro 直接体验提示：</strong>
+      本站已运行在 GitHub Pages 官方 HTTPS 安全上下文中，戴上 Quest 在自带浏览器直接打开本链接，进入任意场景点击「进入 VR 头显模式」即可体验双控制器射线、直接伸手触碰与 3D 空间菜单（按左手 <code>Y</code> 或右手 <code>B</code> 呼出）。首次进入三幅名画需在线下载 32~112 MB 的 3D Gaussian Splatting 场景文件，请稍候片刻。桌面浏览器进入后可按 <code>V</code> 预览 3D 空间 VR HUD。
+    </aside>
+  </main>
+
+  <script>
+    (async () => {
+      const el = document.getElementById('xrStatus');
+      if (!('xr' in navigator) || !navigator.xr) {
+        el.textContent = '当前为桌面浏览器模式（直接点击上方任意卡片即可在线漫游；在 Meta Quest 浏览器打开本链接自动解锁 VR 模式）。';
+        return;
+      }
+      try {
+        const ok = await navigator.xr.isSessionSupported('immersive-vr');
+        el.textContent = ok
+          ? '✓ 已检测到 WebXR VR 头显环境！点击上方任意场景后即可一键进入 VR 沉浸模式。'
+          : '桌面 3D 浏览已就绪（在 Meta Quest 浏览器打开本链接即可启用 WebXR VR 模式）。';
+      } catch {
+        el.textContent = '桌面 3D 浏览已就绪，点击任意场景卡片即可体验。';
+      }
+    })();
+  </script>
+</body>
+</html>
