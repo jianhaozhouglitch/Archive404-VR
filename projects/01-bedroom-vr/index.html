@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#242d31">
+  <link rel="icon" href="data:,">
+  <title>阿尔勒的卧室 VR · 第404号档案馆子项目 I</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <style>
+    .primary-vr { background: #e6be6c !important; color: #192026 !important; font-weight: 700 !important; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/",
+        "@sparkjsdev/spark": "./vendor/spark.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view" tabindex="-1" aria-label="梵高阿尔勒的卧室 VR 场景"></canvas>
+  <main id="cover">
+    <div class="titleblock">
+      <p class="series">第404号档案馆 VR · 独立子项目 I（端口 8441 / 8041）</p>
+      <h1>阿尔勒的卧室</h1>
+      <p id="opening" role="status">正在打开房间的记忆…</p>
+      <div class="cover-actions">
+        <button id="vrBtn" class="primary-vr" hidden disabled>进入 VR 头显模式</button>
+        <button id="enter" disabled>走进房间（桌面）</button>
+        <button id="coverBack" class="secondary">返回白色展厅</button>
+      </div>
+      <p class="controls">Meta Quest：左摇杆行走 · 右转向 · 扳机/直接伸手拾取钥匙与向日葵 · Y/B 打开 VR 菜单</p>
+      <p class="controls">桌面：WASD 行走 · 按住鼠标拖动环顾 · E / 单击交互 · V 预览 3D VR HUD · Esc 暂停</p>
+    </div>
+  </main>
+  <section id="hud" hidden>
+    <div class="objective">
+      <span>当前任务</span>
+      <strong id="mission"></strong>
+      <small id="pocket" hidden></small>
+    </div>
+    <button id="sfxBtn" class="sfx-pill" type="button" title="切换音效 (M)">音效：开</button>
+    <div id="cross"></div>
+    <div id="guide" hidden></div>
+    <div id="use" hidden><kbd>E</kbd><span></span></div>
+    <p id="caption" role="status"></p>
+  </section>
+  <section id="pause" hidden>
+    <div class="pause-box">
+      <p class="series">第404号档案馆 VR · 子项目 I</p>
+      <h2>记忆暂停</h2>
+      <div class="pause-actions">
+        <button id="resume">继续探索</button>
+        <button id="pauseVrBtn" class="primary-vr" hidden>进入 VR 模式</button>
+        <button id="backGallery" class="secondary">返回白色展厅</button>
+      </div>
+    </div>
+  </section>
+  <section id="transition" hidden>
+    <div class="transition-box">
+      <p class="series">记忆信物已提取 · 黄铜旧钥匙</p>
+      <h2>正在跃迁返回第404号档案馆…</h2>
+      <p class="transition-sub">四周油彩正在碎裂，记忆进度正同步回传至主展厅</p>
+    </div>
+  </section>
+  <output id="stats" hidden></output>
+  <script type="module">
+    import('./src/room.js').then(m => m.start()).catch(e => {
+      console.error(e);
+      document.querySelector('#opening').textContent = '房间加载失败：' + e.message;
+      const b = document.querySelector('#enter');
+      b.disabled = false;
+      b.textContent = '重新载入';
+      b.onclick = () => location.reload();
+    });
+  </script>
+</body>
+</html>

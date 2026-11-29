@@ -1,0 +1,12 @@
+{
+  "name": "archive404-bedroom-vr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "《第404号档案馆 VR》子项目 I · 梵高《阿尔勒的卧室》（独立端口 HTTPS:8441 / HTTP:8041）",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "start:open": "node server.mjs --open",
+    "start:http": "node server.mjs --http-only"
+  }
+}

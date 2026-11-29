@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#eef2f6">
+  <link rel="icon" href="data:,">
+  <title>第404号档案馆 VR · 主展厅</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <style>
+    .subproject-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin: 14px 0 8px;
+    }
+    .sp-badge {
+      font-size: 12px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      text-decoration: none;
+      border: 1px solid rgba(90, 114, 138, 0.28);
+      background: rgba(255, 255, 255, 0.72);
+      color: #2c3e50;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .sp-badge:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.95); }
+    .sp-badge.online { border-color: rgba(45, 148, 96, 0.45); color: #196b42; background: rgba(235, 250, 242, 0.9); }
+    .sp-badge.offline { border-color: rgba(196, 98, 56, 0.42); color: #9a4522; background: rgba(255, 243, 236, 0.9); }
+    .quest-link-row {
+      margin-top: 10px;
+      font-size: 13px;
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .quest-link-row a, .quest-link-row button {
+      color: #35587a;
+      background: none;
+      border: none;
+      text-decoration: underline;
+      cursor: pointer;
+      font-size: 13px;
+      padding: 0;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view" tabindex="-1" aria-label="第404号档案馆第一人称与 VR 视角"></canvas>
+  <div id="atmosphere" aria-hidden="true"></div>
+
+  <main id="cover" class="overlay">
+    <div class="cover-inner">
+      <div class="series-tag">ARCHIVE 404 VR · 主展厅枢纽（独立子项目架构）</div>
+      <h1>第404号档案馆</h1>
+      <p class="lead" id="coverLead">
+        一位 76 岁的老画家确诊阿尔茨海默症晚期。潜入他的纯白潜意识画廊，伸手贴合噪点或扣动 VR 手柄扳机，跃迁至三幅画各自的独立 VR 子项目中抢救核心记忆。
+      </p>
+      <p id="statusLine" class="status-line" role="status">正在连接潜意识记忆画廊…</p>
+
+      <div class="subproject-strip" id="subprojectStatus" aria-label="独立画作子项目服务状态"></div>
+
+      <div class="action-row">
+        <button id="vrBtn" class="primary" hidden>进入 VR 头显模式</button>
+        <button id="enterBtn" class="primary" disabled>进入记忆画廊（桌面）</button>
+        <button id="resetCoverBtn" class="ghost" hidden>重置记忆进度</button>
+      </div>
+      <div class="xr-note" id="xrNote"></div>
+      <div class="quest-link-row">
+        <a href="./quest-setup.html">Meta Quest 头显连接与 4 端口联调诊断页 →</a>
+        <button id="simVrBtn" type="button">在桌面预览 3D 空间 VR HUD (V)</button>
+      </div>
+      <div class="controls-bar">
+        <span>Quest 左摇杆移动 · 右摇杆转向</span>
+        <span>扳机 / 伸手贴掌入画</span>
+        <span>左手 Y / 右手 B 呼出 3D VR 菜单</span>
+        <span>桌面 <kbd>WASD</kbd> + 拖拽 + <kbd>E</kbd></span>
+      </div>
+    </div>
+  </main>
+
+  <section id="hud" hidden>
+    <div class="hud-top">
+      <div class="mission-card">
+        <div class="mission-label">
+          <span class="pulse-dot" id="pulseDot"></span>
+          <span id="phaseTag">冷白画廊 · 神经连接中</span>
+        </div>
+        <strong id="missionText">走近任意一幅画作，伸出手掌贴合噪点进入记忆。</strong>
+        <div class="relic-pills" id="relicPills"></div>
+      </div>
+
+      <div class="hud-right">
+        <button id="lockModeBtn" class="icon-pill" type="button" title="切换鼠标拖拽 / 锁定视角 (L)">视角：拖拽 (L)</button>
+        <button id="muteBtn" class="icon-pill" type="button" title="切换音效 (M)">音效：开</button>
+        <button id="hudVrBtn" class="icon-pill" type="button" hidden>VR 模式</button>
+      </div>
+    </div>
+
+    <div id="crosshair" aria-hidden="true"></div>
+    <div id="guideMarker" aria-hidden="true" hidden></div>
+
+    <div id="interactHint" hidden>
+      <kbd>E</kbd>
+      <span id="interactLabel">伸出手掌贴合画作</span>
+    </div>
+
+    <div id="toast" role="status" hidden></div>
+    <div id="narrativeBox" hidden>
+      <div class="narr-speaker" id="narrSpeaker">第404号档案馆</div>
+      <p id="narrText"></p>
+      <div class="narr-tip"><kbd>E</kbd> 或点击继续</div>
+    </div>
+  </section>
+
+  <section id="portalOverlay" hidden aria-hidden="true">
+    <div class="palm-ring" id="palmRing">
+      <svg viewBox="0 0 120 120" width="110" height="110" fill="none">
+        <circle cx="60" cy="60" r="52" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 5" opacity="0.72"/>
+        <circle cx="60" cy="60" r="36" stroke="currentColor" stroke-width="1.4" opacity="0.9"/>
+        <path d="M46 69V47a3.2 3.2 0 1 1 6.4 0v14M52.4 58V40a3.2 3.2 0 1 1 6.4 0v18M58.8 58V42a3.2 3.2 0 1 1 6.4 0v17M65.2 60V47a3.2 3.2 0 1 1 6.4 0v22c0 10.5-6.2 17-15.4 17-8.4 0-14.2-5.4-16.8-13.2l-3.8-11.2a3.2 3.2 0 1 1 6-2.1L46 69Z" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="portal-wash" id="portalWash"></div>
+    <div class="portal-title" id="portalTitle">
+      <span class="portal-stage" id="portalStage"></span>
+      <h2 id="portalName"></h2>
+      <p id="portalSub">噪点正在化开，油画色彩涌入视野…</p>
+    </div>
+  </section>
+
+  <section id="pauseModal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="series-tag">ARCHIVE 404 VR · 主展厅</div>
+      <h2>神经连接暂停</h2>
+      <div class="progress-summary" id="pauseSummary"></div>
+      <div class="action-row">
+        <button id="resumeBtn" class="primary">继续漫游</button>
+        <button id="pauseMuteBtn" class="ghost">音效：开</button>
+        <button id="pauseVrBtn" class="ghost" hidden>进入 VR 模式</button>
+      </div>
+      <details class="demo-tools" open>
+        <summary>独立画作子项目直达（跨端口跳转）</summary>
+        <div class="demo-grid">
+          <button id="jumpBedroomBtn" class="mini-btn" type="button">子项目 I · 《阿尔勒的卧室》</button>
+          <button id="jumpGolcondaBtn" class="mini-btn" type="button">子项目 II · 《戈尔康达》</button>
+          <button id="jumpCafeBtn" class="mini-btn" type="button">子项目 III · 《夜游者》</button>
+          <button id="previewEpilogueBtn" class="mini-btn accent" type="button">集齐三信物 · 预览尾声暖木馆</button>
+          <button id="resetProgressBtn" class="mini-btn danger" type="button">重置全部记忆进度</button>
+        </div>
+      </details>
+      <p class="controls-mini">Quest: 左摇杆移动 · 右转向 · 扳机/贴掌交互 · Y/B 菜单 | 桌面: WASD · 拖拽 · E · V 预览 VR HUD</p>
+    </div>
+  </section>
+
+  <section id="epilogueEndModal" class="modal warm-modal" hidden>
+    <div class="modal-card">
+      <div class="series-tag">修复流程完毕 · 神经连接断开</div>
+      <h2>致爱，于遗忘的尽头</h2>
+      <p class="modal-desc">
+        三幅画作已尽数恢复如初。即便时间与疾病抹去了姓名与往事，在老画家潜意识的最深处，构筑精神家园的蓝本，仍全部源于与妻子共同走过的艺术回忆与爱意。
+      </p>
+      <div class="action-row">
+        <button id="stayWarmBtn" class="primary">留在暖木美术馆欣赏</button>
+        <button id="restartAllBtn" class="ghost">重置档案，重新体验</button>
+      </div>
+    </div>
+  </section>
+
+  <output id="stats" hidden></output>
+
+  <script type="module">
+    import('./src/gallery.js')
+      .then(m => m.startGallery())
+      .catch(err => {
+        console.error(err);
+        document.getElementById('statusLine').textContent = '白色展厅初始化失败：' + err.message;
+        const btn = document.getElementById('enterBtn');
+        btn.disabled = false;
+        btn.textContent = '重新加载';
+        btn.onclick = () => location.reload();
+      });
+  </script>
+</body>
+</html>

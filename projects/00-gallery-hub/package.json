@@ -1,0 +1,12 @@
+{
+  "name": "archive404-gallery-hub-vr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "《第404号档案馆 VR》主展厅独立项目（端口 HTTPS:8440 / HTTP:8040）",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "start:open": "node server.mjs --open",
+    "start:http": "node server.mjs --http-only"
+  }
+}

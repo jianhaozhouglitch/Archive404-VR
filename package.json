@@ -1,0 +1,18 @@
+{
+  "name": "archive404-vr-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "《第404号档案馆》WebXR VR 独立多子项目工作区（Meta Quest 兼容）",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/launch-all.mjs",
+    "start:open": "node scripts/launch-all.mjs --open",
+    "certs": "node scripts/setup-certs.mjs",
+    "certs:force": "node scripts/setup-certs.mjs --force",
+    "quest:usb": "node scripts/quest-adb-bridge.mjs",
+    "quest:usb:open": "node scripts/quest-adb-bridge.mjs --open",
+    "quest:push-ca": "node scripts/quest-adb-bridge.mjs --push-ca",
+    "sync-kit": "node scripts/sync-vr-kit.mjs",
+    "check": "node scripts/check-env.mjs"
+  }
+}

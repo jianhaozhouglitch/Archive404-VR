@@ -1,0 +1,13 @@
+{
+  "id": "03-nighthawks-vr",
+  "chapterId": "nighthawks",
+  "name": "子项目 III · 霍珀《夜游者》VR",
+  "role": "chapter",
+  "httpPort": 8043,
+  "httpsPort": 8443,
+  "hub": {
+    "httpPort": 8040,
+    "httpsPort": 8440,
+    "url": ""
+  }
+}

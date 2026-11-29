@@ -1,0 +1,365 @@
+// 《第404号档案馆 VR》跨独立子项目（跨端口）记忆档案状态管理与路由跳转 SDK
+// 支持 4 个独立端口子项目之间通过 URL 参数 + localStorage 无缝同步修复进度、记忆信物与 VR 舒适度偏好
+
+export const STORAGE_KEY = 'archive404_vr_state_v2';
+export const HUB_ORIGIN_KEY = 'archive404_vr_hub_origin';
+
+export const DEFAULT_PORTS = {
+  hub: { http: 8040, https: 8440 },
+  bedroom: { http: 8041, https: 8441 },
+  golconda: { http: 8042, https: 8442 },
+  nighthawks: { http: 8043, https: 8443 }
+};
+
+export const CHAPTERS = [
+  {
+    id: 'bedroom',
+    projectDir: '01-bedroom-vr',
+    index: 0,
+    roman: 'I',
+    title: '阿尔勒的卧室',
+    artist: '文森特·梵高 · 1888',
+    stageLabel: '第一阶段 · 童年与青年',
+    wall: 'west',
+    relicId: 'key',
+    relicName: '黄铜旧钥匙',
+    relicDesc: '老画家记忆深处最安稳的精神庇护所。',
+    paintingPath: './assets/bedroom.jpg',
+    httpPort: DEFAULT_PORTS.bedroom.http,
+    httpsPort: DEFAULT_PORTS.bedroom.https,
+    ready: true,
+    accentHex: '#e6b85c',
+    swirlColors: ['#f0c654', '#396aa3', '#b84737', '#669458', '#f6e19b']
+  },
+  {
+    id: 'golconda',
+    projectDir: '02-golconda-vr',
+    index: 1,
+    roman: 'II',
+    title: '戈尔康达',
+    artist: '勒内·马格里特 · 1953',
+    stageLabel: '第二阶段 · 中年迷惘期',
+    wall: 'south',
+    relicId: 'musicbox',
+    relicName: '卡带式八音盒机芯',
+    relicDesc: '无数圆顶礼帽绅士悬浮在城市上空，唯有微光指引归途。',
+    paintingPath: './assets/golconda.jpg',
+    httpPort: DEFAULT_PORTS.golconda.http,
+    httpsPort: DEFAULT_PORTS.golconda.https,
+    ready: true,
+    accentHex: '#8fb4cf',
+    swirlColors: ['#8bb6d6', '#252930', '#9f5243', '#dce4ec', '#c5a66c']
+  },
+  {
+    id: 'nighthawks',
+    projectDir: '03-nighthawks-vr',
+    index: 2,
+    roman: 'III',
+    title: '夜游者',
+    artist: '爱德华·霍珀 · 1942',
+    stageLabel: '第三阶段 · 孤独晚年',
+    wall: 'east',
+    relicId: 'ring',
+    relicName: '素圈银戒指',
+    relicDesc: '深夜街角微弱的暖光里，遗忘也无法抹去的爱意。',
+    paintingPath: './assets/nighthawks.jpg',
+    httpPort: DEFAULT_PORTS.nighthawks.http,
+    httpsPort: DEFAULT_PORTS.nighthawks.https,
+    ready: true,
+    accentHex: '#d9a462',
+    swirlColors: ['#e8a855', '#173832', '#0f1c1d', '#9e3e33', '#f4d9a6']
+  }
+];
+
+export const CHAPTER_MAP = Object.fromEntries(CHAPTERS.map(c => [c.id, c]));
+
+let cachedProjectConfig = null;
+
+export async function loadProjectConfig() {
+  if (cachedProjectConfig) return cachedProjectConfig;
+  try {
+    const res = await fetch('./project.config.json', { cache: 'no-cache' });
+    if (res.ok) {
+      cachedProjectConfig = await res.json();
+      return cachedProjectConfig;
+    }
+  } catch {}
+  cachedProjectConfig = {
+    hub: { httpPort: DEFAULT_PORTS.hub.http, httpsPort: DEFAULT_PORTS.hub.https },
+    chapters: {
+      bedroom: { httpPort: DEFAULT_PORTS.bedroom.http, httpsPort: DEFAULT_PORTS.bedroom.https },
+      golconda: { httpPort: DEFAULT_PORTS.golconda.http, httpsPort: DEFAULT_PORTS.golconda.https },
+      nighthawks: { httpPort: DEFAULT_PORTS.nighthawks.http, httpsPort: DEFAULT_PORTS.nighthawks.https }
+    }
+  };
+  return cachedProjectConfig;
+}
+
+export function createInitialState() {
+  return {
+    restored: {
+      bedroom: false,
+      golconda: false,
+      nighthawks: false
+    },
+    placedRelics: {
+      key: false,
+      musicbox: false,
+      ring: false
+    },
+    epilogueTriggered: false,
+    epilogueCompleted: false,
+    visitedGallery: false,
+    muted: false,
+    vrPrefs: {
+      turnMode: 'snap', // 'snap' | 'smooth'
+      vignette: true,
+      vrQuality: 'balanced' // 'smooth' | 'balanced' | 'high'
+    }
+  };
+}
+
+function normalizeState(raw) {
+  const base = createInitialState();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    ...base,
+    ...raw,
+    restored: { ...base.restored, ...(raw.restored || {}) },
+    placedRelics: { ...base.placedRelics, ...(raw.placedRelics || {}) },
+    vrPrefs: { ...base.vrPrefs, ...(raw.vrPrefs || {}) }
+  };
+}
+
+export function loadState() {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createInitialState();
+    return normalizeState(JSON.parse(raw));
+  } catch {
+    return createInitialState();
+  }
+}
+
+export function saveState(state) {
+  const clean = normalizeState(state);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+  } catch (err) {
+    console.warn('Archive404 VR state save skipped:', err);
+  }
+  return clean;
+}
+
+export function resetState() {
+  const fresh = createInitialState();
+  saveState(fresh);
+  return fresh;
+}
+
+// 紧凑 URL 状态编码（跨端口跳转无损传递所有进度与 VR 舒适度设置）
+export function encodeStateParam(state) {
+  const s = normalizeState(state);
+  const compact = {
+    r: (s.restored.bedroom ? 1 : 0) | (s.restored.golconda ? 2 : 0) | (s.restored.nighthawks ? 4 : 0),
+    p: (s.placedRelics.key ? 1 : 0) | (s.placedRelics.musicbox ? 2 : 0) | (s.placedRelics.ring ? 4 : 0),
+    e: s.epilogueCompleted ? 1 : 0,
+    v: s.visitedGallery ? 1 : 0,
+    m: s.muted ? 1 : 0,
+    t: s.vrPrefs.turnMode === 'smooth' ? 1 : 0,
+    g: s.vrPrefs.vignette ? 1 : 0,
+    q: s.vrPrefs.vrQuality === 'smooth' ? 0 : s.vrPrefs.vrQuality === 'high' ? 2 : 1
+  };
+  const json = JSON.stringify(compact);
+  return btoa(json).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function decodeStateParam(token) {
+  if (!token) return null;
+  try {
+    const padded = token.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((token.length + 3) % 4);
+    const c = JSON.parse(atob(padded));
+    const qMap = ['smooth', 'balanced', 'high'];
+    return normalizeState({
+      restored: {
+        bedroom: Boolean(c.r & 1),
+        golconda: Boolean(c.r & 2),
+        nighthawks: Boolean(c.r & 4)
+      },
+      placedRelics: {
+        key: Boolean(c.p & 1),
+        musicbox: Boolean(c.p & 2),
+        ring: Boolean(c.p & 4)
+      },
+      epilogueCompleted: Boolean(c.e),
+      visitedGallery: Boolean(c.v),
+      muted: Boolean(c.m),
+      vrPrefs: {
+        turnMode: c.t ? 'smooth' : 'snap',
+        vignette: c.g !== 0,
+        vrQuality: qMap[c.q] || 'balanced'
+      }
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function getRememberedHubOrigin(config = null) {
+  try {
+    const saved = window.sessionStorage.getItem(HUB_ORIGIN_KEY);
+    if (saved) return saved;
+  } catch {}
+  const isHttps = window.location.protocol === 'https:';
+  const cfgHub = config?.hub || {};
+  if (cfgHub.url) return cfgHub.url.replace(/\/+$/, '');
+  const port = isHttps ? (cfgHub.httpsPort || DEFAULT_PORTS.hub.https) : (cfgHub.httpPort || DEFAULT_PORTS.hub.http);
+  return `${window.location.protocol}//${window.location.hostname}:${port}`;
+}
+
+export function rememberHubOrigin(origin) {
+  if (!origin) return;
+  try {
+    const clean = new URL(origin).origin;
+    window.sessionStorage.setItem(HUB_ORIGIN_KEY, clean);
+  } catch {}
+}
+
+/**
+ * 页面启动时自动合并来自跨端口 URL 的进度、Hub 源地址与 VR 会话标记
+ */
+export function bootstrapArchiveContext({ isHub = false, config = null } = {}) {
+  const params = new URLSearchParams(window.location.search);
+  const fromChapter = params.get('from') || '';
+  const justRestored = params.get('justRestored') || '';
+  const fromVR = params.get('vr') === '1';
+  const hubParam = params.get('hub');
+  const incoming = decodeStateParam(params.get('state'));
+
+  if (isHub) {
+    rememberHubOrigin(window.location.origin);
+  } else if (hubParam) {
+    rememberHubOrigin(hubParam);
+  }
+
+  let state = loadState();
+  if (incoming) {
+    // 若是从 Hub 进入子项目，以 incoming 为权威（保留重置行为）；
+    // 若是从子项目返回 Hub，也合并刚刚修复的章节，防止丢进度
+    if (!isHub) {
+      state = incoming;
+    } else {
+      state = normalizeState({
+        ...state,
+        restored: {
+          bedroom: Boolean(state.restored.bedroom || incoming.restored.bedroom),
+          golconda: Boolean(state.restored.golconda || incoming.restored.golconda),
+          nighthawks: Boolean(state.restored.nighthawks || incoming.restored.nighthawks)
+        },
+        placedRelics: {
+          key: Boolean(state.placedRelics.key || incoming.placedRelics.key),
+          musicbox: Boolean(state.placedRelics.musicbox || incoming.placedRelics.musicbox),
+          ring: Boolean(state.placedRelics.ring || incoming.placedRelics.ring)
+        },
+        epilogueCompleted: Boolean(state.epilogueCompleted || incoming.epilogueCompleted),
+        visitedGallery: Boolean(state.visitedGallery || incoming.visitedGallery),
+        muted: incoming.muted,
+        vrPrefs: incoming.vrPrefs
+      });
+    }
+  }
+
+  if (justRestored && justRestored in state.restored) {
+    state.restored[justRestored] = true;
+  }
+
+  state = saveState(state);
+
+  return {
+    state,
+    fromChapter,
+    justRestored,
+    fromVR,
+    hubOrigin: isHub ? window.location.origin : getRememberedHubOrigin(config)
+  };
+}
+
+export function resolveChapterOrigin(chapterId, config = null) {
+  const ch = CHAPTER_MAP[chapterId];
+  const cfgEntry = config?.chapters?.[chapterId] || {};
+  if (cfgEntry.url) return cfgEntry.url.replace(/\/+$/, '');
+  const isHttps = window.location.protocol === 'https:';
+  const port = isHttps
+    ? (cfgEntry.httpsPort || ch?.httpsPort || DEFAULT_PORTS[chapterId]?.https)
+    : (cfgEntry.httpPort || ch?.httpPort || DEFAULT_PORTS[chapterId]?.http);
+  return `${window.location.protocol}//${window.location.hostname}:${port}`;
+}
+
+export function buildChapterJumpUrl(chapterId, state, { vr = false, config = null } = {}) {
+  const origin = resolveChapterOrigin(chapterId, config);
+  const url = new URL('/', origin);
+  url.searchParams.set('hub', window.location.origin);
+  url.searchParams.set('state', encodeStateParam(state));
+  if (vr) url.searchParams.set('vr', '1');
+  return url.toString();
+}
+
+export function buildHubReturnUrl({ fromChapter, justRestored = '', state = null, vr = false, config = null } = {}) {
+  const currentState = state || loadState();
+  const hubOrigin = getRememberedHubOrigin(config);
+  const url = new URL('/', hubOrigin);
+  if (fromChapter) url.searchParams.set('from', fromChapter);
+  if (justRestored) url.searchParams.set('justRestored', justRestored);
+  url.searchParams.set('state', encodeStateParam(currentState));
+  if (vr) url.searchParams.set('vr', '1');
+  return url.toString();
+}
+
+export function markChapterRestored(chapterId) {
+  const state = loadState();
+  if (chapterId in state.restored) {
+    state.restored[chapterId] = true;
+    saveState(state);
+  }
+  return state;
+}
+
+export function markRelicPlaced(relicId) {
+  const state = loadState();
+  if (relicId in state.placedRelics) {
+    state.placedRelics[relicId] = true;
+    saveState(state);
+  }
+  return state;
+}
+
+export function updateVRPrefs(patch) {
+  const state = loadState();
+  state.vrPrefs = { ...state.vrPrefs, ...patch };
+  return saveState(state);
+}
+
+export function getRestoredCount(state) {
+  return CHAPTERS.reduce((acc, ch) => acc + (state.restored[ch.id] ? 1 : 0), 0);
+}
+
+export function isAllRestored(state) {
+  return CHAPTERS.every(ch => Boolean(state.restored[ch.id]));
+}
+
+export function getPlacedCount(state) {
+  return Object.values(state.placedRelics).filter(Boolean).length;
+}
+
+export function isAllRelicsPlaced(state) {
+  return Boolean(state.placedRelics.key && state.placedRelics.musicbox && state.placedRelics.ring);
+}
+
+export function unlockAllForPreview() {
+  const state = loadState();
+  state.restored = { bedroom: true, golconda: true, nighthawks: true };
+  state.placedRelics = { key: false, musicbox: false, ring: false };
+  state.epilogueCompleted = false;
+  saveState(state);
+  return state;
+}

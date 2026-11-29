@@ -1,0 +1,31 @@
+{
+  "id": "00-gallery-hub",
+  "name": "第404号档案馆 · 主展厅 (VR Hub)",
+  "role": "hub",
+  "httpPort": 8040,
+  "httpsPort": 8440,
+  "hub": {
+    "httpPort": 8040,
+    "httpsPort": 8440
+  },
+  "chapters": {
+    "bedroom": {
+      "projectDir": "01-bedroom-vr",
+      "httpPort": 8041,
+      "httpsPort": 8441,
+      "url": ""
+    },
+    "golconda": {
+      "projectDir": "02-golconda-vr",
+      "httpPort": 8042,
+      "httpsPort": 8442,
+      "url": ""
+    },
+    "nighthawks": {
+      "projectDir": "03-nighthawks-vr",
+      "httpPort": 8043,
+      "httpsPort": 8443,
+      "url": ""
+    }
+  }
+}

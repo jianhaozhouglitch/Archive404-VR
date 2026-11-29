@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Meta Quest 联调与 4 子项目诊断 · 第404号档案馆 VR</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      background: radial-gradient(circle at top, #18222e, #0c1117 70%);
+      color: #edf2f7;
+      min-height: 100vh;
+      padding: 28px 18px 48px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+    h1 { margin: 0; font-size: 26px; letter-spacing: 0.04em; color: #f4d392; }
+    .back-btn {
+      padding: 10px 18px; border-radius: 999px; background: #e8be74; color: #151b22;
+      font-weight: 700; text-decoration: none; font-size: 14px;
+    }
+    .card {
+      background: rgba(22, 31, 42, 0.86);
+      border: 1px solid rgba(236, 198, 128, 0.22);
+      border-radius: 16px;
+      padding: 20px 22px;
+      margin-bottom: 18px;
+    }
+    h2 { margin: 0 0 12px; font-size: 17px; color: #f0cf8e; }
+    p, li { color: #cbd6e2; line-height: 1.65; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .node {
+      background: rgba(13, 19, 27, 0.82);
+      border: 1px solid rgba(180, 200, 224, 0.18);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .node h3 { margin: 0 0 6px; font-size: 15px; }
+    .status { font-size: 13px; font-weight: 600; margin: 6px 0 10px; }
+    .ok { color: #5ee39c; }
+    .err { color: #f68d6f; }
+    .btn {
+      display: inline-block; padding: 7px 12px; border-radius: 8px;
+      background: rgba(232, 190, 116, 0.18); border: 1px solid rgba(232, 190, 116, 0.45);
+      color: #ffe8b8; text-decoration: none; font-size: 12px; cursor: pointer; margin-right: 6px; margin-top: 4px;
+    }
+    .btn:hover { background: rgba(232, 190, 116, 0.3); }
+    code { background: rgba(255, 255, 255, 0.09); padding: 2px 6px; border-radius: 5px; font-family: Consolas, monospace; color: #ffdca0; }
+    .env-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+    .pill { padding: 6px 12px; border-radius: 999px; font-size: 13px; background: rgba(255, 255, 255, 0.08); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <h1>Meta Quest 头显联调与 4 子项目诊断</h1>
+      <a class="back-btn" href="./index.html">← 返回第404号档案馆主展厅</a>
+    </div>
+
+    <div class="card">
+      <h2>1. 当前浏览器 WebXR 能力检测</h2>
+      <div class="env-pills" id="envPills"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. 四个独立子项目在线状态 & 跨端口 HTTPS 预信任</h2>
+      <p>
+        本作品由 <strong>4 个完全独立的子项目</strong>在独立端口运行（<code>8440~8443</code> HTTPS / <code>8040~8043</code> HTTP）。
+        如果你是通过 <strong>Wi-Fi 无线 HTTPS</strong> 访问且尚未安装根证书，可在进入画廊前依次点一下右侧按钮完成首次信任（或直接安装根证书一劳永逸）；
+        如果你使用 <strong>USB 数据线 (Connect-Quest-USB.cmd)</strong> 访问 <code>http://localhost:8040/</code>，则全程 <strong>零证书提示</strong>！
+      </p>
+      <div class="grid" id="nodesGrid"></div>
+      <div style="margin-top:14px">
+        <button class="btn" id="recheckBtn" type="button">重新检测 4 个子项目</button>
+        <a class="btn" href="/ca.crt" download="archive404-rootCA.crt">下载本地 Root CA 证书 (archive404-rootCA.crt)</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Meta Quest 2 / 3 / 3S / Pro 两种推荐连接方式</h2>
+      <ol>
+        <li><strong>方式 A：USB-C 直连（强烈推荐，零证书提示、零 Wi-Fi 延迟）</strong><br>
+          在电脑双击根目录 <code>Start-All-VR.cmd</code> 启动 4 个子项目，再双击 <code>Connect-Quest-USB.cmd</code> 自动建立 ADB 端口反向映射，即可在 Meta Quest Browser 打开 <code>http://localhost:8040/</code>，全 4 个子项目丝滑跳转！
+        </li>
+        <li><strong>方式 B：Wi-Fi 无线局域网直连（摆脱线缆束缚）</strong><br>
+          电脑与 Quest 连同一 Wi-Fi；先右键以管理员运行 <code>scripts\allow-firewall.ps1</code> 放行 <code>8440-8443</code> 端口；在 Quest Browser 打开电脑启动终端显示的 <code>https://&lt;电脑局域网IP&gt;:8440/</code> 即可无线沉浸体验。
+        </li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>4. Meta Quest 手柄与裸手操作速查</h2>
+      <ul>
+        <li><strong>左手摇杆</strong>：全向漫游（按下左摇杆或按住左握键加速）</li>
+        <li><strong>右手摇杆（左右）</strong>：舒适分段转向 30°（可在 VR 菜单切平滑转向）</li>
+        <li><strong>右手摇杆（上下）/ A / B</strong>：仅《戈尔康达》空中垂直上升与下降飞行</li>
+        <li><strong>左右扳机键 / 裸手捏合</strong>：射线交互、推进对话、点击 3D 空间菜单按钮</li>
+        <li><strong>直接伸手触碰</strong>：主展厅贴掌入画、放信物入槽、《夜游者》双手握住女士掌心</li>
+        <li><strong>左手 Y 键 / 右手 B 键</strong>：随时呼出 3D 空间 VR 主控菜单（含返回白色展厅、画质与防晕设置）</li>
+      </ul>
+    </div>
+  </div>
+
+  <script type="module">
+    const isHttps = location.protocol === 'https:';
+    const host = location.hostname;
+    const nodes = [
+      { id: '00-gallery-hub', title: '主展厅 · 记忆画廊', port: isHttps ? 8440 : 8040 },
+      { id: '01-bedroom-vr', title: '子项目 I · 阿尔勒的卧室', port: isHttps ? 8441 : 8041 },
+      { id: '02-golconda-vr', title: '子项目 II · 戈尔康达', port: isHttps ? 8442 : 8042 },
+      { id: '03-nighthawks-vr', title: '子项目 III · 夜游者', port: isHttps ? 8443 : 8043 }
+    ];
+
+    async function checkEnv() {
+      const box = document.getElementById('envPills');
+      const secure = window.isSecureContext;
+      let xrOk = false;
+      if ('xr' in navigator && navigator.xr) {
+        try { xrOk = await navigator.xr.isSessionSupported('immersive-vr'); } catch {}
+      }
+      const isQuest = /OculusBrowser|Quest/i.test(navigator.userAgent || '');
+      box.innerHTML = [
+        `<span class="pill">当前地址：<code>${location.origin}</code></span>`,
+        `<span class="pill">安全上下文：${secure ? '<strong class="ok">✓ 已满足 (WebXR 可用)</strong>' : '<strong class="err">✗ 非安全上下文（请改用 HTTPS 或 localhost）</strong>'}</span>`,
+        `<span class="pill">WebXR immersive-vr：${xrOk ? '<strong class="ok">✓ 已检测到 VR 设备</strong>' : '○ 当前为桌面浏览器'}</span>`,
+        `<span class="pill">设备识别：${isQuest ? '<strong class="ok">Meta Quest 浏览器</strong>' : 'PC / 移动浏览器'}</span>`
+      ].join('');
+    }
+
+    async function checkNodes() {
+      const grid = document.getElementById('nodesGrid');
+      grid.innerHTML = '';
+      for (const n of nodes) {
+        const origin = `${location.protocol}//${host}:${n.port}`;
+        const card = document.createElement('div');
+        card.className = 'node';
+        card.innerHTML = `
+          <h3>${n.title}</h3>
+          <div><code>${origin}</code></div>
+          <div class="status" id="st-${n.id}">正在探测 /health…</div>
+          <div>
+            <a class="btn" href="${origin}/" target="_blank" rel="noopener">独立打开 / 首次信任</a>
+          </div>
+        `;
+        grid.appendChild(card);
+
+        fetch(`${origin}/health`, { mode: 'cors', cache: 'no-store' })
+          .then(r => r.ok ? r.json() : Promise.reject())
+          .then(() => {
+            const st = document.getElementById(`st-${n.id}`);
+            st.className = 'status ok';
+            st.textContent = '✓ 独立子项目在线就绪';
+          })
+          .catch(() => {
+            const st = document.getElementById(`st-${n.id}`);
+            st.className = 'status err';
+            st.textContent = isHttps
+              ? '✗ 离线或尚未信任该端口证书（点击下方按钮信任）'
+              : '✗ 子项目未启动（请运行 Start-All-VR.cmd）';
+          });
+      }
+    }
+
+    document.getElementById('recheckBtn').onclick = checkNodes;
+    checkEnv();
+    checkNodes();
+  </script>
+</body>
+</html>

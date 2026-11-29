@@ -1,0 +1,14 @@
+# 本地自动生成的 HTTPS 根证书、私钥与局域网 IP 元数据（运行 Start-All-VR.cmd 自动重签，切勿提交私钥）
+certs/
+*.key
+*.pem
+*.srl
+
+# 依赖与系统临时文件
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+npm-debug.log*
+.vscode/.ropeproject

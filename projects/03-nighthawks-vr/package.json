@@ -1,0 +1,12 @@
+{
+  "name": "archive404-nighthawks-vr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "《第404号档案馆 VR》子项目 III · 霍珀《夜游者》（独立端口 HTTPS:8443 / HTTP:8043）",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "start:open": "node server.mjs --open",
+    "start:http": "node server.mjs --http-only"
+  }
+}

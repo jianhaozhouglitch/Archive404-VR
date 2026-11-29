@@ -1,0 +1,13 @@
+{
+  "id": "02-golconda-vr",
+  "chapterId": "golconda",
+  "name": "子项目 II · 马格里特《戈尔康达》VR",
+  "role": "chapter",
+  "httpPort": 8042,
+  "httpsPort": 8442,
+  "hub": {
+    "httpPort": 8040,
+    "httpsPort": 8440,
+    "url": ""
+  }
+}

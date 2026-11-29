@@ -1,0 +1,13 @@
+{
+  "id": "01-bedroom-vr",
+  "chapterId": "bedroom",
+  "name": "子项目 I · 梵高《阿尔勒的卧室》VR",
+  "role": "chapter",
+  "httpPort": 8041,
+  "httpsPort": 8441,
+  "hub": {
+    "httpPort": 8040,
+    "httpsPort": 8440,
+    "url": ""
+  }
+}
