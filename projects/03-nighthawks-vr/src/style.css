@@ -9,7 +9,7 @@ button{background:#ede1ca;color:#1b2721;border:1px solid #fff4dfb3;min-height:2.
 button:hover,button:focus-visible{background:#fff3dc;outline:2px solid #c7a87d;outline-offset:4px}button:disabled{opacity:.55;cursor:wait}
 .keys{display:flex;gap:.6rem 1.35rem;flex-wrap:wrap;align-items:center;margin-top:1.6rem;color:#d1cfc1;font-size:.89rem}kbd{font-family:inherit;font-size:.86em;border:1px solid #cec4a566;padding:.09em .34em;border-radius:2px;letter-spacing:0}
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 5px #050908,0 1px 15px #050908}
-.mission{position:absolute;left:clamp(16px,3.3vw,56px);top:clamp(20px,5vh,56px);padding:.6rem 1.2rem .7rem .85rem;border-left:2px solid var(--gold);background:linear-gradient(90deg,#0b1413bf,#0b141300);line-height:1.65}
+.mission{position:absolute;left:clamp(16px,2.8vw,44px);bottom:clamp(18px,3.4vh,42px);padding:.6rem 1.2rem .7rem .85rem;border-left:2px solid var(--gold);background:linear-gradient(90deg,#0b1413cc,#0b141340);line-height:1.65;max-width:min(26rem,72vw)}
 #cross{position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:50%;background:#fff7dd;box-shadow:0 0 4px #131916;transform:translate(-50%,-50%)}
 #marker{position:absolute;transform:translate(-50%,-50%) rotate(45deg);width:8px;height:8px;border:1px solid #ffeab4;box-shadow:0 0 3px #13211e}
 #hint,#subtitle{position:absolute;left:50%;transform:translateX(-50%);background:#0c1512dc;border:1px solid #dbca9a36;max-width:90vw}

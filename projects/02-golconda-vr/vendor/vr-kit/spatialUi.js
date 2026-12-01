@@ -66,26 +66,37 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   root.visible = false;
   scene.add(root);
 
-  // ================= 1. 头部柔和跟随容器（近距清晰任务栏 + Toast + 对话框 + 加载卡） =================
+  // ================= 1. 头部柔和跟随容器（左下角任务栏与 Toast，不遮挡中央游玩视角） =================
   const hudAnchor = new THREE.Group();
   hudAnchor.name = 'vr-hud-anchor';
   root.add(hudAnchor);
 
-  // 拉近至 0.96m 且高度控制在视野中上清晰区（避开 Quest FFR 边缘模糊带）
-  const missionCard = makeCanvasPlane(1280, 336, 0.78, 0.205, 950);
-  missionCard.mesh.position.set(0, 0.255, -0.96);
-  missionCard.mesh.rotation.x = 0.14;
+  // 让左下角/底部 HUD 面板精确面向眼部原点 (0,0,0)，消除透视畸变
+  function orientHudCardToEye(mesh) {
+    const { x, y, z } = mesh.position;
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.y = Math.atan2(-x, -z);
+    mesh.rotation.x = Math.atan2(y, Math.hypot(x, z));
+    mesh.rotation.z = 0;
+  }
+
+  // 主任务提示卡：置于视角左下角（水平 -34.5° ~ -6.7°，垂直 -20° ~ -11.5°），完全避开中央游玩视野
+  const missionCard = makeCanvasPlane(1280, 372, 0.50, 0.146, 950);
+  missionCard.mesh.position.set(-0.355, -0.265, -0.94);
+  orientHudCardToEye(missionCard.mesh);
   hudAnchor.add(missionCard.mesh);
 
-  const toastCard = makeCanvasPlane(1152, 180, 0.74, 0.115, 955);
-  toastCard.mesh.position.set(0, 0.085, -0.94);
-  toastCard.mesh.rotation.x = 0.05;
+  // 临时提示 Toast：紧贴任务卡正上方，同样保持在左下角区域，绝不遮挡画面正中
+  const toastCard = makeCanvasPlane(1152, 192, 0.50, 0.084, 955);
+  toastCard.mesh.position.set(-0.355, -0.135, -0.94);
+  orientHudCardToEye(toastCard.mesh);
   toastCard.mesh.visible = false;
   hudAnchor.add(toastCard.mesh);
 
-  const dialogueCard = makeCanvasPlane(1280, 506, 0.86, 0.34, 965);
-  dialogueCard.mesh.position.set(0, -0.175, -0.92);
-  dialogueCard.mesh.rotation.x = -0.12;
+  // 剧情对白字幕卡（仅对话时显示，置于下方视野不遮挡人物与画作中心）
+  const dialogueCard = makeCanvasPlane(1280, 506, 0.80, 0.315, 965);
+  dialogueCard.mesh.position.set(0, -0.285, -0.96);
+  orientHudCardToEye(dialogueCard.mesh);
   dialogueCard.mesh.visible = false;
   hudAnchor.add(dialogueCard.mesh);
 
@@ -331,21 +342,21 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
 
     // 主任务大号加粗文本（自动换行支持 2 行，绝不截断）
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 50px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.font = '700 54px "Microsoft YaHei", "PingFang SC", sans-serif';
     const mLines = wrapChineseText(ctx, missionState.mission || '自由探索场景', w - 88);
-    ctx.fillText(mLines[0] || '', 44, 92);
+    ctx.fillText(mLines[0] || '', 44, 96);
 
     if (mLines[1]) {
       ctx.fillStyle = '#f5efe2';
-      ctx.font = '700 42px "Microsoft YaHei", "PingFang SC", sans-serif';
-      ctx.fillText(mLines[1], 44, 156);
+      ctx.font = '700 46px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText(mLines[1], 44, 168);
     }
 
     // 底部随身信物 / 状态栏
-    const subY = mLines[1] ? 228 : 182;
+    const subY = mLines[1] ? 250 : 206;
     if (missionState.sub) {
       ctx.fillStyle = '#e7d2a4';
-      ctx.font = '600 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.font = '600 38px "Microsoft YaHei", "PingFang SC", sans-serif';
       const subLines = wrapChineseText(ctx, missionState.sub, w - 88);
       ctx.fillText(subLines[0] || '', 44, subY);
     }
@@ -366,15 +377,15 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     ctx.stroke();
 
     ctx.fillStyle = '#fff9ec';
-    ctx.font = '700 40px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.font = '700 44px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const lines = wrapChineseText(ctx, msg, w - 84).slice(0, 2);
     if (lines.length === 1) {
       ctx.fillText(lines[0], w / 2, h / 2);
     } else {
-      ctx.fillText(lines[0], w / 2, h / 2 - 26);
-      ctx.fillText(lines[1], w / 2, h / 2 + 26);
+      ctx.fillText(lines[0], w / 2, h / 2 - 28);
+      ctx.fillText(lines[1], w / 2, h / 2 + 28);
     }
     ctx.textAlign = 'left';
     texture.needsUpdate = true;

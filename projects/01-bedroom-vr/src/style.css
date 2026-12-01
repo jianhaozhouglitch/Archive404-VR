@@ -4,7 +4,7 @@
 .series,.objective span{color:#f6d491;font-size:.9rem;letter-spacing:.18em}.series{display:flex;align-items:center;gap:.75rem}.series::before{content:"";width:2rem;height:1px;background:currentColor}
 h1,h2{font-family:"Noto Serif SC",SimSun,serif;font-weight:500;line-height:1.18;margin:.16em 0}h1{font-size:clamp(3rem,6.3vw,6rem)}h2{font-size:clamp(2rem,4vw,4.4rem)}#opening{margin:1rem 0 1.6rem}
 button{background:#f7e6bd;color:#27343a;padding:.8rem 2rem;border:1px solid #fff1;border-radius:2px;font:inherit;font-weight:600;cursor:pointer}button:focus-visible,button:hover{outline:2px solid #e2bd70;outline-offset:3px}button:disabled{opacity:.6;cursor:wait}
-.controls{font-size:.9rem;color:#e2e2d3;margin-top:1.35rem}#hud{pointer-events:none;text-shadow:0 1px 4px #000a}.objective{position:absolute;top:4vh;left:3vw;padding:.7rem 1.05rem;border-left:2px solid #f2c877;background:linear-gradient(90deg,#182429cc,#18242969)}
+.controls{font-size:.9rem;color:#e2e2d3;margin-top:1.35rem}#hud{pointer-events:none;text-shadow:0 1px 4px #000a}.objective{position:absolute;bottom:3.4vh;left:2.6vw;padding:.65rem 1rem;border-left:2px solid #f2c877;background:linear-gradient(90deg,#182429cc,#18242969);max-width:min(26rem,72vw)}
 .objective strong,.objective small{display:block;line-height:1.65;font-weight:400}.objective small{color:#e3d1a7}
 #cross,#guide{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#fff2ce;transform:translate(-50%,-50%);box-shadow:0 0 4px #322}
 #guide{width:9px;height:9px;border:1px solid #fff0b8;background:transparent;border-radius:0;transform:translate(-50%,-50%) rotate(45deg)}
