@@ -228,7 +228,7 @@ function createPortraitPlaqueCanvas() {
 }
 
 export const TRUTH_INSCRIPTION_TEXT =
-  '揭晓真相！前三幅画，正是画家年轻时与妻子在美术馆约会看展时共同欣赏过的作品。即便疾病抹去了他的大部分记忆，可在他的潜意识深处，构筑精神家园的蓝本，仍全部源于他们共同的艺术回忆与爱意。';
+  '揭晓真相！这四幅画，正是画家年轻时与妻子在美术馆约会看展时共同欣赏过的作品。即便疾病抹去了他的大部分记忆，可在他的潜意识深处，构筑精神家园的蓝本，仍全部源于他们共同的艺术回忆与爱意。';
 
 function wrapChineseLines(ctx, text, maxWidth) {
   const lines = [];

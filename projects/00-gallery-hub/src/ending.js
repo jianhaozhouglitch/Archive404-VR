@@ -11,7 +11,7 @@ export const ENDING_COPY = Object.freeze({
   title: '修复完成',
   subtitle: '致爱，于遗忘的尽头',
   voiceSubtitle: '修复流程完毕，神经链接断开',
-  restartButton: '重新开始修复'
+  restartButton: '退出'
 });
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -135,9 +135,9 @@ export function createEndingScene({ onRestart } = {}) {
     ctx.font = '500 50px "Source Han Serif SC", "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif';
     ctx.fillText(ENDING_COPY.subtitle, w / 2, h * 0.52);
 
-    // 语音结束后温和显现重玩按钮，方便在 VR 中无需刷新即可重新游玩
+    // 延迟柔和显现「退出」按钮，点击后返回开始页面
     if (showRestartBtn) {
-      const btnW = 390;
+      const btnW = 280;
       const btnH = 88;
       const btnX = (w - btnW) / 2;
       const btnY = Math.round(h * 0.71);

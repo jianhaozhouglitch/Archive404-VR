@@ -159,6 +159,12 @@
 - **去除《夜游者》过场画面「· 最后一杯咖啡」字样**：清理 [03-nighthawks-vr/index.html](file:///e:/Archieve404VR/projects/03-nighthawks-vr/index.html) 封面主标题及 [index.html](file:///e:/Archieve404VR/index.html) 卡片标题，统一显示为简洁的「夜游者」。
 - **升级《夜游者》银戒指倾斜悬浮旋转与淡绿色游戏道具提示光效**：重构 [03-nighthawks-vr/src/models.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/models.js) 的 `makeRing()` 并接入 [03-nighthawks-vr/src/game.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/game.js)（VR 热挂载与桌面独立双模式同步驱动）：戒指以倾斜姿态（`pitch ≈ 33°`、`roll ≈ 16°`）悬浮在距吧台桌面约 `5 cm` 处上下轻盈起伏并持续自转，叠加淡绿色柔光光晕（Billboard Sprite）、淡绿色局部 `PointLight`、吧台表面双层淡绿呼吸/扩散脉冲光环及 22 颗螺旋上升淡绿星尘光点，同时将交互焦点高度同步校准至悬浮中心。
 
+#### 14. 修正真相展签「这四幅画」与黑屏结局「退出」返回开始页面（2026-12-01 20:23）
+- **真相展签文案修正**：在 [architecture.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/architecture.js) 将妻子动态肖像下方可点击真相展签的“前三幅画”修改为 **“这四幅画”**。
+- **黑屏结局按钮改为「退出」并返回开始页面**：
+  - 将全黑「修复完成」结局场景的按钮文案统一由「重新开始修复」改为 **「退出」**（桌面端 [projects/00-gallery-hub/index.html](file:///e:/Archieve404VR/projects/00-gallery-hub/index.html) 与 VR 端 [ending.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/ending.js)，同步收窄 VR 按钮宽度至 `280px` 保持比例协调）。
+  - 在 [gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js) 新增 `exitEndingToStartPage()`：点击「退出」后自动清空记忆进度与展厅状态、切回纯黑《第404号档案馆》开始页面（`#cover`，含「开始修复」与「进入 VR 头显模式」按钮）；若当前在 VR 会话内则平稳结束 VR 会话直接回到开始页面，并在重新点击「开始修复」时自动恢复白色展厅心跳与环境音。
+
 ---
 
 ## 三、关键里程碑与提交记录汇总
@@ -177,7 +183,8 @@
 | 2026-12-01 17:52 | `4493de5` | 暖木展厅换装动态妻子肖像《微风中的蓝纱》、添加可点击揭晓真相文字、锁定三画防误触及全黑「修复完成」语音尾声 | 15 个文件（+915 / -87 行） |
 | 2026-12-01 18:29 | `b6ba378` | 已通关画作即时锁定、《戈尔康达》模糊→清晰八音盒与人物粒子消散、暖木展厅咖啡票信物修复及尾声副标题 | 17 个文件（+765 / -95 行） |
 | 2026-12-01 18:56 | `8220eb6` | 修复白色展厅彩云残留 Bug、清除各场景「独立子项目」文案、放大《夜游者》戒指建模并取消黑屏结局提示音 | 12 个文件（+111 / -79 行） |
-| 2026-12-01 19:57 | `HEAD` | 新增《蓝色面纱》同款展签、替换《夜游者》展厅原作画、移除过场多余副标题及银戒指倾斜悬浮旋转与淡绿色提示光效 | 8 个文件 |
+| 2026-12-01 19:57 | `bacba48` | 新增《蓝色面纱》同款展签、替换《夜游者》展厅原作画、移除过场多余副标题及银戒指倾斜悬浮旋转与淡绿色提示光效 | 8 个文件（+268 / -20 行） |
+| 2026-12-01 20:23 | `HEAD` | 真相展签「前三幅画」改为「这四幅画」，全黑结局按钮改为「退出」并支持重置返回开始页面 | 5 个文件 |
 
 ---
 

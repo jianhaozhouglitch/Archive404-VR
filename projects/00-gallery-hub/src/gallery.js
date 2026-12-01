@@ -40,7 +40,8 @@ export async function startGallery() {
   const config = await loadProjectConfig();
   const ctx = bootstrapArchiveContext({ isHub: true, config });
   let state = ctx.state;
-  const { fromChapter, justRestored, fromVR, autoPlay } = ctx;
+  let { fromChapter, justRestored } = ctx;
+  const { fromVR, autoPlay } = ctx;
 
   const canvas = el('view');
   const renderer = new THREE.WebGLRenderer({
@@ -59,7 +60,7 @@ export async function startGallery() {
     onStartRepair: () => beginWhiteGalleryFromPrologue(true)
   });
   const ending = createEndingScene({
-    onRestart: () => resetGalleryProgressInPlace()
+    onRestart: () => exitEndingToStartPage()
   });
   let activeScene = shouldSkipPrologue ? galleryScene : prologue.scene;
 
@@ -420,6 +421,7 @@ export async function startGallery() {
         el('resetCoverBtn').hidden = false;
       } else {
         el('statusLine').textContent = '';
+        el('resetCoverBtn').hidden = true;
       }
     }
     el('enterBtn').disabled = false;
@@ -1176,6 +1178,8 @@ export async function startGallery() {
     state.muted = prevMuted;
     state.visitedGallery = true;
     state = saveState(state);
+    fromChapter = '';
+    justRestored = '';
 
     // 清除 URL 上可能残留的 ?from= / ?justRestored= / ?state= 查询参数，防后续刷新回滚
     try {
@@ -1294,6 +1298,152 @@ export async function startGallery() {
     rebuildVRMenu();
     probeSubprojects();
     showToast('记忆进度已重置（0/3）！已回到白色展厅，请点击《阿尔勒的卧室》重新开始修复。', 4.8);
+  }
+
+  // ================= 结局全黑场景点击「退出」：重置记忆并返回《第404号档案馆》开始页面 =================
+  function exitEndingToStartPage() {
+    if (epilogueRevealTimer) {
+      clearTimeout(epilogueRevealTimer);
+      epilogueRevealTimer = null;
+    }
+    if (endingReadyTimer) {
+      clearTimeout(endingReadyTimer);
+      endingReadyTimer = null;
+    }
+
+    const prevPrefs = { ...state.vrPrefs };
+    const prevMuted = Boolean(state.muted);
+    state = resetState();
+    state.vrPrefs = prevPrefs;
+    state.muted = prevMuted;
+    state.visitedGallery = false;
+    state = saveState(state);
+    fromChapter = '';
+    justRestored = '';
+
+    try {
+      if (window.location.search) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {}
+
+    // 清理对白、弹窗、结束屏与空间 UI 状态
+    keys.clear();
+    lookControls.reset();
+    epilogueNarrLines = [];
+    epilogueNarrDone = null;
+    ending.setPanelVisible(false);
+    el('endingOverlay').hidden = true;
+    el('endingOverlay').classList.remove('visible');
+    el('endingActions').classList.remove('ready');
+    el('narrativeBox').hidden = true;
+    el('pauseModal').hidden = true;
+    el('epilogueEndModal').hidden = true;
+    el('hud').hidden = true;
+    el('interactHint').hidden = true;
+    el('guideMarker').hidden = true;
+    el('toast').hidden = true;
+    toastTimer = 0;
+
+    spatialUI.closeMenu();
+    spatialUI.setDialogue({ visible: false });
+    spatialUI.setFocus({});
+    spatialUI.setLoadingBanner({ visible: false });
+    spatialUI.setMissionVisible(false);
+    spatialUI.setTransition(0);
+
+    // 彻底重置展厅 3D 状态，确保再次点击「开始修复」时呈现全新冷白展厅
+    paintSwirl.hide();
+    warmth = 0;
+    pedestalRise = 0;
+    portraitReveal = 0;
+    inscriptionFade = 0;
+    revealAnimating = false;
+    epilogueAwakenAnnounced = false;
+    pedestalSoundPlayed = false;
+    if (inscriptionHover) {
+      inscriptionHover = false;
+      drawInscription(env.inscriptionData.ctx, false);
+      env.inscriptionData.tex.needsUpdate = true;
+    }
+    lastFocusKey = null;
+    activeFocus = null;
+    portalState = null;
+    xrProximityLock = 0;
+
+    for (const p of env.paintings) {
+      p.restoreVisual = 0;
+      p.hoverTarget = 0;
+      p.hoverVisual = 0;
+      p.touchVisual = 0;
+      p.shaderMat.uniforms.uRestore.value = 0;
+      p.shaderMat.uniforms.uHover.value = 0;
+      p.shaderMat.uniforms.uTouch.value = 0;
+    }
+
+    env.pedestalRoot.position.y = -1.25;
+    for (const slot of env.slots) {
+      slot.model.visible = false;
+      slot.slotLight.intensity = 0;
+      slot.beamMesh.visible = false;
+      slot.beamIntensity = 0;
+      slot.beamMat.uniforms.uIntensity.value = 0;
+      slot.ringMat.opacity = 0;
+    }
+
+    env.portraitMat.uniforms.uReveal.value = 0;
+    env.portraitFrameMat.opacity = 0;
+    env.portraitPlaqueMat.opacity = 0;
+    env.portraitPlaqueMesh.visible = false;
+    env.inscriptionMat.opacity = 0;
+    env.portraitSpot.intensity = 0;
+    env.applyWarmth(0, performance.now() * 0.001, state);
+    refreshAllPlaques();
+
+    // 切回纯黑开场开始页面（《第404号档案馆》/ 开始修复 / 进入 VR 头显模式）
+    mode = 'prologue';
+    prologueTransitioning = false;
+    prologue.scene.add(playerRig);
+    spatialUI.attachToScene(prologue.scene);
+    activeScene = prologue.scene;
+    prologue.setPanelVisible(false);
+    prologue.resetPlacement();
+    applyPrologueXRProfile();
+
+    audio.stopVoice();
+    audio.setAmbientSilence(true);
+    audio.setProgress(0, 0);
+    audio.ecgTimer = 0.25;
+
+    document.body.classList.remove('warm');
+    document.body.classList.add('prologue-black');
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', '#000000');
+
+    // 恢复开始页面按钮默认样式与文案
+    const vrBtn = el('vrBtn');
+    if (vrBtn) {
+      vrBtn.textContent = '进入 VR 头显模式';
+      vrBtn.classList.remove('primary');
+      vrBtn.classList.add('ghost');
+    }
+    const enterBtn = el('enterBtn');
+    if (enterBtn) {
+      enterBtn.classList.remove('ghost');
+      enterBtn.classList.add('primary');
+    }
+
+    el('cover').hidden = false;
+    el('cover').classList.remove('fading-out');
+    refreshCoverCopy();
+    refreshHUD();
+    rebuildVRMenu();
+    probeSubprojects();
+
+    // 若当前处于沉浸 VR 会话内，平稳结束 VR 会话以直接回到开始页面
+    if (xr.isPresenting()) {
+      xr.toggleVR();
+    }
   }
 
   // ================= 3D 空间 VR 菜单配置 =================
@@ -1491,6 +1641,9 @@ export async function startGallery() {
     if (mode !== 'prologue' || prologueTransitioning) return;
     prologueTransitioning = true;
 
+    audio.stopVoice();
+    audio.setAmbientSilence(false);
+    audio.setSuspended(false);
     audio.unlock();
     audio.playUiClick();
     prologue.setPanelVisible(false);
@@ -1547,6 +1700,8 @@ export async function startGallery() {
   function enterPlayMode(fromXR = false, { keepCoverForFade = false } = {}) {
     const wasPaused = mode === 'pause';
     paintSwirl.hide();
+    audio.setAmbientSilence(false);
+    audio.setSuspended(false);
     audio.unlock();
     if (wasPaused) audio.playPause(false);
     mode = 'play';
@@ -1661,7 +1816,7 @@ export async function startGallery() {
   };
   el('stayWarmBtn').onclick = () => enterPlayMode(false);
   el('restartAllBtn').onclick = () => resetGalleryProgressInPlace();
-  el('endingRestartBtn').onclick = () => resetGalleryProgressInPlace();
+  el('endingRestartBtn').onclick = () => exitEndingToStartPage();
 
   const lookControls = createLookControls({
     canvas,
