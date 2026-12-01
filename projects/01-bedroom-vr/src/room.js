@@ -229,7 +229,7 @@ export async function mountInVRHost({
     }
   }
 
-  function executeStageInteract() {
+  function executeStageInteract(handSide = 'right') {
     xr.pulseHaptics('both', 0.52, 60);
     switch (stage) {
       case 'key':
@@ -247,11 +247,12 @@ export async function mountInVRHost({
       case 'flowers': {
         sfx.playBouquetPickup();
         holdingBouquet = true;
-        const anchor = xr.isPresenting() ? xr.getHandAnchor('right') : camera;
+        const anchor = xr.isPresenting() ? xr.getHandAnchor(handSide) : camera;
         anchor.add(flowers);
         if (xr.isPresenting()) {
-          flowers.position.set(0.01, -0.04, -0.10);
-          flowers.rotation.set(0.45, 0.25, -0.15);
+          // 蝴蝶结握持点 (y=0.109) 贴合手掌中心，花茎底部朝下后方，向日葵花头自然朝前上方 (-Z, +Y)
+          flowers.position.set(0, -0.10, 0.09);
+          flowers.rotation.set(-0.62, 0, 0);
         } else {
           flowers.position.set(0.235, -0.31, -0.40);
           flowers.rotation.set(-0.24, -0.38, -0.45);
@@ -354,17 +355,17 @@ export async function mountInVRHost({
       enableFlight: false,
       onMoveDelta: (mx, mz) => { if (stage !== 'finished') moveRig(mx, mz); },
       onFlyDelta: null,
-      onInteractRay: ray => { inspect(ray); if (active) executeStageInteract(); },
+      onInteractRay: (ray, ctrl) => { inspect(ray); if (active) executeStageInteract(ctrl?.handedness || 'right'); },
       onAdvanceDialogue: null,
       onMenuToggle: open => { if (open) rebuildVRMenu(); },
-      onProximityTouch: handPos => {
+      onProximityTouch: (handPos, ctrl) => {
         if (leaving || proximityLock > 0 || !entries[stage]) return;
         const [obj, offset] = entries[stage];
         spot.fromArray(offset);
         obj.localToWorld(spot);
         if (handPos.distanceTo(spot) < 0.28) {
           proximityLock = 0.75;
-          executeStageInteract();
+          executeStageInteract(ctrl?.handedness || 'right');
         }
       }
     });
@@ -523,13 +524,16 @@ export async function start() {
     syncSpatialHUD();
   }
 
-  function attachBouquetForMode() {
+  let bouquetHandSide = 'right';
+  function attachBouquetForMode(handSide = bouquetHandSide) {
+    bouquetHandSide = handSide || 'right';
     if (!holdingBouquet || !flowers) return;
     if (xr.isPresenting()) {
-      const anchor = xr.getHandAnchor('right');
+      const anchor = xr.getHandAnchor(bouquetHandSide);
       anchor.add(flowers);
-      flowers.position.set(0.01, -0.04, -0.10);
-      flowers.rotation.set(0.45, 0.25, -0.15);
+      // 蝴蝶结握持点 (y=0.109) 贴合手掌中心，花茎底部朝下后方，向日葵花头自然朝前上方 (-Z, +Y)
+      flowers.position.set(0, -0.10, 0.09);
+      flowers.rotation.set(-0.62, 0, 0);
     } else {
       camera.add(flowers);
       flowers.position.set(0.235, -0.31, -0.40);
@@ -609,7 +613,7 @@ export async function start() {
     }
   }
 
-  function executeStageInteract() {
+  function executeStageInteract(handSide = 'right') {
     xr.pulseHaptics('both', 0.52, 60);
     switch (stage) {
       case 'key':
@@ -628,7 +632,7 @@ export async function start() {
       case 'flowers':
         sfx.playBouquetPickup();
         holdingBouquet = true;
-        attachBouquetForMode();
+        attachBouquetForMode(handSide);
         pocket('一束向日葵');
         change('vase');
         break;
@@ -651,10 +655,10 @@ export async function start() {
     }
   }
 
-  function interact(customRay = null) {
+  function interact(customRay = null, handSide = 'right') {
     inspect(customRay);
     if (!active) return;
-    executeStageInteract();
+    executeStageInteract(handSide);
   }
 
   function stand(x, z) {
@@ -771,8 +775,8 @@ export async function start() {
     onMoveDelta: (dx, dz) => {
       if (stage !== 'finished') moveRig(dx, dz);
     },
-    onInteractRay: ray => {
-      if (mode === 'play') interact(ray);
+    onInteractRay: (ray, ctrl) => {
+      if (mode === 'play') interact(ray, ctrl?.handedness || 'right');
     },
     onMenuToggle: isOpen => {
       if (isOpen) rebuildVRMenu();
@@ -793,14 +797,14 @@ export async function start() {
         quality?.resize();
       }
     },
-    onProximityTouch: handPos => {
+    onProximityTouch: (handPos, ctrl) => {
       if (!sceneReady || mode !== 'play' || proximityLock > 0 || !entries[stage]) return;
       const [obj, offset] = entries[stage];
       spot.fromArray(offset);
       obj.localToWorld(spot);
       if (handPos.distanceTo(spot) < 0.28) {
         proximityLock = 0.75;
-        executeStageInteract();
+        executeStageInteract(ctrl?.handedness || 'right');
       }
     }
   });

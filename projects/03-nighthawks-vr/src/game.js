@@ -300,8 +300,9 @@ export async function mountInVRHost({
         const anchor = xr.isPresenting() ? xr.getHandAnchor('right') : camera;
         anchor.add(pot);
         if (xr.isPresenting()) {
-          pot.position.set(0.02, -0.08, -0.09);
-          pot.rotation.set(0.22, -Math.PI * 0.45, 0);
+          // 咖啡壶手柄贴合掌心，壶嘴朝正前方 (-Z) 便于倾倒
+          pot.position.set(0, -0.15, -0.07);
+          pot.rotation.set(-0.14, Math.PI * 0.5, 0);
         } else {
           pot.position.set(0.23, -0.22, -0.48);
           pot.rotation.set(0, -0.55, -0.12);
@@ -727,8 +728,9 @@ export async function startGame() {
     if (xr.isPresenting()) {
       const anchor = xr.getHandAnchor('right');
       anchor.add(pot);
-      pot.position.set(0.02, -0.08, -0.09);
-      pot.rotation.set(0.22, -Math.PI * 0.45, 0);
+      // 咖啡壶手柄贴合掌心，壶嘴朝正前方 (-Z) 便于倾倒
+      pot.position.set(0, -0.15, -0.07);
+      pot.rotation.set(-0.14, Math.PI * 0.5, 0);
     } else {
       camera.add(pot);
       pot.position.set(0.23, -0.22, -0.48);

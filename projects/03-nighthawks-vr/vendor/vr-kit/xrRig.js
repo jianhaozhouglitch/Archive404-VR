@@ -132,8 +132,9 @@ export function createXRRig({
       opacity: 0.78
     });
     const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.021, 0.11, 12), handleMat);
-    bodyMesh.rotation.x = Math.PI * 0.36;
-    bodyMesh.position.set(0, -0.028, 0.032);
+    // 顶部朝前上方 (-Z, +Y)，底部朝后下方 (+Z, -Y)，贴合 Meta Quest Touch 真实握把倾角
+    bodyMesh.rotation.x = -Math.PI * 0.18;
+    bodyMesh.position.set(0, -0.032, 0.018);
     visualGroup.add(bodyMesh);
 
     const haloRing = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.003, 8, 24), ringMat);

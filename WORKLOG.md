@@ -1,0 +1,122 @@
+# 《第404号档案馆 VR》（Archive404-VR）项目工作日志
+
+## 一、项目概览
+
+| 项目项 | 内容 |
+| :--- | :--- |
+| **项目名称** | 《第404号档案馆 VR》（Archive404-VR） |
+| **源码仓库** | https://github.com/jianhaozhouglitch/Archive404-VR |
+| **在线访问（GitHub Pages）** | https://jianhaozhouglitch.github.io/Archive404-VR/ |
+| **本地工作区** | `e:\Archieve404VR`（基于原始 Web 3D 项目 `e:\Archive404` 重构） |
+| **目标头显与平台** | Meta Quest 2 / 3 / 3S / Pro（WebXR 一体机浏览器、USB 直连、Wi-Fi 无线、Quest Link）+ PC 桌面浏览器 |
+| **核心技术栈** | Three.js (r180) + `@sparkjsdev/spark` (3D Gaussian Splatting) + WebXR Device API + Web Audio API + Node.js 双协议独立服务 + Git LFS + GitHub Actions Pages |
+| **日志覆盖周期** | 2026-11-29 至 2026-12-01 |
+
+---
+
+## 二、分阶段工作日志
+
+### 2026-11-29 · 阶段一：原项目调研、架构拆分与 VR 工具链配置
+
+#### 1. 现状调研与技术路线确认
+- 对原始目录 `e:\Archive404` 完成全量文件与代码审计：
+  - 原项目包含 4 个场景（主展厅、`room` 卧室、`golconda` 戈尔康达、`cafe` 夜游者），共用同一目录与明文 HTTP 服务（`127.0.0.1`），仅主展厅具备基础 WebXR，其余 3 个 3DGS 画作场景无 VR 适配，且缺少局域网 HTTPS 安全上下文与头显联调工具。
+  - 盘点本机开发环境：`Node.js v24.19.0`、`npm 11.17.0`、`Git 2.55.0`（内置 `OpenSSL 3.5.7` 与 `git-lfs 3.7.1`）、Android SDK `adb.exe`。
+- 确定交付方案：**WebXR 独立多子项目架构** + **Meta Quest 深度兼容** + **4 独立子项目独立端口直跳与 URL 状态同步**。
+
+#### 2. 本地 HTTPS 证书与 Meta Quest 联调工具链搭建
+- 编写并执行 `scripts/setup-certs.mjs`（调用本机 MinGW64 `OpenSSL 3.5.7`）：
+  - 生成本地 Root CA（`certs/archive404-rootCA.crt`）及覆盖 `localhost`、`127.0.0.1`、`::1` 与本机局域网 IP（`192.168.0.128` 等）的多 SAN X.509 v3 服务器证书 `certs/server.crt`。
+- 编写 Meta Quest 联调辅助工具：
+  - `scripts/quest-adb-bridge.mjs` + `Connect-Quest-USB.cmd`：自动定位本机 `adb.exe`，一键执行 8 端口（`8040~8043` / `8440~8443`）`adb reverse` 反向映射，使 Quest 通过 USB 直连 `http://localhost:8040/` 免 HTTPS 证书警告。
+  - `scripts/allow-firewall.ps1`、`scripts/install-windows-cert.cmd`、`scripts/check-env.mjs`、`scripts/launch-all.mjs` 及一键批处理脚本（`Start-All-VR.cmd`、`Setup-Certs.cmd`、`Check-VR-Env.cmd`）。
+
+#### 3. 共享 WebXR 引擎与 3D 空间 UI SDK 开发（`packages/vr-kit/`）
+- **`xrRig.js`**：封装 `playerRig` + `local-floor` 真实身高空间、双控制器风格化握柄与动态激光射线、Meta Quest 裸手追踪（`XRHand`）、触觉震动反馈（`hapticActuators`）、左手摇杆移动 + 右手 30° 分段/平滑转向、`enableFlight` 垂直飞行模式与桌面 `V` 键 3D HUD 预览。
+- **`spatialUi.js`**：解决 WebXR 立体模式下 2D HTML 不可见问题，在 Three.js 内构建头部柔和跟随任务栏、3D 空间对话/叙事卡片、世界空间目标聚焦标签与指引光点、移动/飞行舒适度防晕护盾穹顶、3D 沉浸转场穹顶，以及按 `Y/B` 键呼出的全射线可点击 **3D 空间 VR 主控菜单**。
+- **`splatQuality.js`**：保留桌面端 1.4M 高斯抗畸变画质的同时，新增 Meta Quest 双目自适应档位（流畅 `340k` / 均衡 `540k` / 高清 `860k`），自动启用 `setFoveation` 与 `setFramebufferScaleFactor`，并在 XR 渲染态屏蔽 `setSize` 防止破坏立体帧缓冲。
+- **`archiveState.js`**：实现紧凑 Base64URL 跨端口状态编解码（同步画作修复进度、信物归位、静音与 VR 舒适度偏好）。
+- **`subprojectServer.mjs`**：独立子项目双协议（HTTP + HTTPS）服务器模板，提供 `/health` 跨域探活与 `/ca.crt` 证书下载接口，支持 COOP/COEP/CORP 响应头。
+
+#### 4. 拆分为 4 个完全独立的 VR 子项目
+通过 `scripts/sync-vr-kit.mjs` 为每个子项目独立分发运行时与 `vr-kit`，确保零跨目录运行时依赖，可单独拷贝与启动：
+- **`projects/00-gallery-hub`**（HTTPS `8440` / HTTP `8040`）：主展厅（纯白画廊 → 暖木美术馆尾声），支持伸手贴掌入画、亲手放信物入槽、3D 尾声叙事与 `quest-setup.html` 联调诊断页。
+- **`projects/01-bedroom-vr`**（HTTPS `8441` / HTTP `8041`）：梵高《阿尔勒的卧室》（`bedroom.ply` 112 MB），支持射线/伸手拾钥匙、开抽屉、**右手柄直接握持向日葵花束**并插瓶。
+- **`projects/02-golconda-vr`**（HTTPS `8442` / HTTP `8042`）：马格里特《戈尔康达》（`golconda.ply` 64 MB + `bowler.glb`），新增 VR 3D 浮空飞行（右摇杆上下 / A 上升 / B 下降 + 防晕护盾）、射线辨认 25 位礼帽绅士与抓取咖啡券。
+- **`projects/03-nighthawks-vr`**（HTTPS `8443` / HTTP `8043`）：霍珀《夜游者》（`01-splats-1(1).spz` 32 MB + `he-xixi.glb` 36 MB），修复 `models.js` 资源相对路径，支持伸手推门、3D 空间对话、**右手柄握持咖啡壶**倒咖啡、**双控制器伸手覆上女士双掌**与收下银戒指。
+
+#### 5. 问题排查与端到端验证
+- **踩坑修复**：实测发现 Windows 上 `localhost` 优先解析为 IPv6 `::1`，原服务器纯 IPv4 (`0.0.0.0`) 监听导致超时；将 `subprojectServer.mjs` 升级为 `::`（`ipv6Only: false`）IPv4/IPv6 双栈监听后解决。
+- **验证通过**：27 个脚本全部通过 `node --check`，70 处静态引用与 importmap 零缺失零越界，X.509 证书链验签通过，4 个独立子项目实机拉起后 HTTP (`8040~8043`) 与 Root CA 严格校验 HTTPS (`8440~8443`) 全部 57 项资源均返回 `200 OK`。
+
+---
+
+### 2026-11-29 · 阶段二：GitHub 建库、Git LFS 托管与 GitHub Pages 在线发布
+
+#### 1. Git 仓库初始化与 Git LFS 大文件托管（Commit `a89b171`）
+- 编写 `.gitignore` 严格排除 `certs/` 本地私钥与证书文件，防止私钥泄漏。
+- 针对超过 GitHub 100 MB 单文件硬上限的 `bedroom.ply`（106.81 MB）及大型模型文件，配置 `git lfs track "*.ply" "*.spz" "*.glb"`，成功将全部 5 个 LFS 对象（共 245 MB）及 127 个项目文件推送至新建公开仓库 `jianhaozhouglitch/Archive404-VR`。
+
+#### 2. 解决 GitHub Pages 默认显示 README 与 LFS 指针问题（Commit `4b04087`）
+- **问题定位**：
+  1. 根目录缺少 `index.html`，GitHub Pages 默认分支构建会渲染 `README.md`；
+  2. GitHub Pages 默认分支部署不会拉取 Git LFS 真实二进制文件（仅返回 130 字节指针文本）；
+  3. 线上静态托管无本地 `:8441~8443` 端口，原跨端口跳转逻辑需适配在线路径。
+- **关键核查**：审计 `spark.module.js` 确认其仅使用标准 Web Worker、零 `SharedArrayBuffer` 依赖，无需自定义 COOP/COEP 响应头即可在 GitHub Pages 原生运行。
+- **实施改造**：
+  - 升级 `archiveState.js` 为**双模式自适应路由**：自动区分本地 4 独立端口（`8040~8443`）与 GitHub Pages 同域独立子项目路径（`/projects/00~03/`），并同步改造 `gallery.js` 与 `quest-setup.html` 探活逻辑。
+  - 新增根目录可视化 4 场景入口页 `index.html` 与 `.nojekyll`。
+  - 新增 `.github/workflows/deploy-pages.yml`：通过 `actions/checkout@v4 (lfs: true)` 拉取真实二进制模型、校验文件字节数（防止误发指针文件）、打包 `_site` 并通过 `actions/deploy-pages@v4` 发布。
+- **上线验证**：将仓库 Pages 部署源切换为 **GitHub Actions**，首次构建 52s 成功（产物 157 MB），实测访问 `https://jianhaozhouglitch.github.io/Archive404-VR/` 与主展厅页面均正常渲染 3D 画廊与 3 个绿色在线子项目状态。
+
+---
+
+### 2026-12-01 · 阶段三：消除切场景退出 VR 与过渡封面割裂体验（Commit `3349af7`）
+
+#### 1. 问题复盘
+用户实测反馈：每完成一个场景会退出 VR 模式回到 2D 浏览器页面，并需要重新点击过渡封面页才能再次进入 VR，沉浸感被打断。
+定位到 3 个根因：
+1. 跨页跳转前 `xrRig.js` 主动调用了 `endSessionSafely()`，直接终止了活跃的 `XRSession`；
+2. 3 个子项目在下载 32~112 MB 3DGS 点云完成后才挂载 `xrRig`，错过了浏览器页面加载早期派发的 `sessiongranted` 事件；
+3. 各场景入口与返回环节存在 `#cover` / `#menu` / `#end` 阻塞式过渡页。
+
+#### 2. 架构升级：全程不断开 VR 的独立子项目热挂载 + 过渡页移除
+在**保持 4 个子项目完全独立拆分架构不变**的前提下，实现双层保障方案：
+- **核心层 · VR 内动态热挂载独立子项目**：
+  - 为 3 个画作独立子项目（`01-bedroom-vr`、`02-golconda-vr`、`03-nighthawks-vr`）各自新增 `mountInVRHost(...)` 导出接口，并将全部资源改为 `new URL(..., import.meta.url)` 相对自身模块定位；实现完整 `dispose()` 钩子，退出时彻底调用 `scan.dispose()`、`spark.dispose()`、`sfx.dispose()` 及场景几何体/纹理回收，防止 Quest 显存泄漏。
+  - 升级 `xrRig.js` 新增 `setProfile(...)` / `recenterRig(...)` / `clearHeldObjects()`，支持在**不断开同一 `XRSession`** 的前提下热切换不同场景的移动/飞行配置与控制器交互回调。
+  - 升级 `spatialUi.js` 新增 `attachToScene(...)`、`setTheme(...)` 与 3D 沉浸加载卡片 `setLoadingBanner(...)`，加载远程子项目 3DGS 期间在头显内以 72Hz 持续渲染 3D 转场穹顶与加载进度，绝不黑屏卡顿或退回浏览器。
+  - 升级 `00-gallery-hub` 为 VR 热挂载宿主（补充 `vendor/spark.module.js` 与 importmap，新增 `mountChapterInActiveVR` 与 `returnFromMountedChapter`），实现「主展厅 → 3 幅画作独立子项目 → 主展厅噪点溶解 → 暖木美术馆尾声」**只需进一次 VR，全程零退出**。
+- **兜底层 · 自动跳过场景过渡封面页与早期 `sessiongranted` 接管**：
+  - 跨页跳转自动附加 `autoplay=1`，到达后自动跳过 `#cover` / `#menu` / `#end` 直入 3D 实景。
+  - 在全部 4 个 `index.html` 的 `<head>` 顶部抢先监听并缓存 `sessiongranted` 事件，同源跳转不再提前 `endSession`。
+
+#### 3. 回归验证与线上发布
+- 通过 `scripts/sync-vr-kit.mjs` 全量同步 SDK，8 个核心脚本语法校验通过、74 处静态引用零缺失、双模式热挂载模块 URL 单元测试通过。
+- 推送 `3349af7` 后触发 GitHub Actions 自动部署（54s 成功），线上浏览器实测：
+  - 主展厅加载 0 报错、0 失败请求；
+  - 点击「夜游者」直达入口后自动跳过封面墙直接进入 3D 酒馆场景，任务 HUD 与 3DGS 点云渲染完好，0 控制台报错。
+
+#### 4. VR 真机手持道具方向修复（2026-12-01 15:01）
+- **实机反馈**：在《阿尔勒的卧室》VR 场景中，从抽屉取出的向日葵花束与 VR 手柄朝向相反。
+- **根因分析与修复**：
+  - `bouquet()` 花茎沿 `+Y` 向上、蝴蝶结握持点位于 `y = 0.109`，原代码中绕 X 轴正角度旋转（`rotation.x = +0.45`）导致花头朝 `+Z`（玩家手腕/身体方向）反折；修正为 `position(0, -0.10, 0.09)` + `rotation(-0.62, 0, 0)`，使蝴蝶结精确落于掌心、花头自然朝前上方（`-Z, +Y`）延展，并支持左右手谁抓握就挂在哪只手柄上。
+  - 同步排查修复两处同源方向问题：《夜游者》手持咖啡壶由 `rotation.y = -Math.PI * 0.45`（壶嘴朝后）修正为 `rotation(-0.14, Math.PI * 0.5, 0)` + `position(0, -0.15, -0.07)`（手柄贴合掌心、壶嘴朝前 `-Z`）；`xrRig.js` 风格化手柄握把柱体由 `+Math.PI * 0.36` 修正为 `-Math.PI * 0.18` 贴合 Meta Quest Touch 真实倾角。
+
+---
+
+## 三、关键里程碑与提交记录汇总
+
+| 日期时间 | Commit | 核心交付内容 | 变更规模 |
+| :--- | :---: | :--- | :--- |
+| 2026-11-29 17:02 | `a89b171` | 完成 4 独立 VR 子项目拆分、Meta Quest WebXR 交互与 3D 空间 UI SDK、OpenSSL 证书与 ADB 联调工具链、Git LFS 大文件托管 | 127 个文件（含 245 MB LFS 资产） |
+| 2026-11-29 18:04 | `4b04087` | 新增 GitHub Pages 4 场景入口页、双模式子项目路由与 GitHub Actions (`lfs: true`) 自动部署上线 | 11 个文件（+740 / -180 行） |
+| 2026-12-01 14:22 | `3349af7` | 实现 VR 内不断开 `XRSession` 的独立子项目热挂载、显存/音频彻底回收、自动跳过场景过渡封面页与早期 `sessiongranted` 接管 | 31 个文件（+19,124 / -687 行） |
+
+---
+
+## 四、后续可继续优化的方向（供参考）
+
+1. **3DGS 资产体积进一步压缩**：目前 `bedroom.ply`（112 MB）与 `golconda.ply`（64 MB）为未压缩 PLY 格式，后续可转换为 `.spz` 格式（预计体积缩小 70%~85%），显著加快 Meta Quest 无线在线首次加载速度。
+2. **VR 实机细节打磨**：可在 Meta Quest 3 真机完整走通一轮主展厅 → 3 关 → 尾声流程，按实际体感微调手持向日葵/咖啡壶握持角度、移动速度及 3D 空间文字字号。
+3. **版本同步提醒**：本工作日志生成于本地工作区 [WORKLOG.md](file:///e:/Archieve404VR/WORKLOG.md)，如需同步归档到 GitHub 仓库，可执行一次 `git add WORKLOG.md && git commit && git push`。
