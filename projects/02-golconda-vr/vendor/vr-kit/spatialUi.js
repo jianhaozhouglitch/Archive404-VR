@@ -488,6 +488,7 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
       const y = startY + i * (btnH + gap);
       const isHover = hoveredButtonId === item.id;
       const isAccent = item.variant === 'primary';
+      const isWarning = item.variant === 'warning';
       const isDanger = item.variant === 'danger';
 
       roundRect(ctx, padX, y, btnW, btnH, 22);
@@ -495,6 +496,8 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
         ctx.fillStyle = isDanger ? 'rgba(206, 68, 60, 0.95)' : 'rgba(240, 194, 108, 0.96)';
       } else if (isAccent) {
         ctx.fillStyle = 'rgba(62, 98, 132, 0.82)';
+      } else if (isWarning) {
+        ctx.fillStyle = 'rgba(138, 92, 34, 0.76)';
       } else if (isDanger) {
         ctx.fillStyle = 'rgba(124, 42, 44, 0.68)';
       } else {

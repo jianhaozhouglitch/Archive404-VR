@@ -188,6 +188,7 @@ export async function startGallery() {
   let fadeColorA = '#e6b85c';
   let fadeColorB = '#182430';
   let revealAnimating = false;
+  let epilogueRevealTimer = null;
   let epilogueNarrLines = [];
   let epilogueNarrDone = null;
   let epilogueAwakenAnnounced = isAllRestored(state) && !justRestored;
@@ -694,7 +695,7 @@ export async function startGallery() {
       if (isAllRestored(state) && !epilogueAwakenAnnounced) {
         epilogueAwakenAnnounced = true;
         setTimeout(() => {
-          if (mode === 'play') {
+          if (mode === 'play' && isAllRestored(state)) {
             showToast('全部三幅画作已修复！冷白画廊正转为暖木美术馆，中央木质展台正在升起…', 5.2);
           }
         }, 2400);
@@ -801,7 +802,9 @@ export async function startGallery() {
     audio.playRevealFlourish();
     showToast('三件记忆信物化作三束暖光，汇聚投射向正前方第四面主墙…', 4.5);
 
-    setTimeout(() => {
+    if (epilogueRevealTimer) clearTimeout(epilogueRevealTimer);
+    epilogueRevealTimer = setTimeout(() => {
+      epilogueRevealTimer = null;
       if (mode !== 'play') return;
       startNarrative(
         [
@@ -1016,6 +1019,127 @@ export async function startGallery() {
     return false;
   }
 
+  // ================= 原地重置记忆进度（无需刷新浏览器、不退出 VR） =================
+  function resetGalleryProgressInPlace() {
+    if (epilogueRevealTimer) {
+      clearTimeout(epilogueRevealTimer);
+      epilogueRevealTimer = null;
+    }
+
+    // 保留当前 VR 偏好与静音开关，仅彻底清空修复进度、信物与尾声状态
+    const prevPrefs = { ...state.vrPrefs };
+    const prevMuted = Boolean(state.muted);
+    state = resetState();
+    state.vrPrefs = prevPrefs;
+    state.muted = prevMuted;
+    state.visitedGallery = true;
+    state = saveState(state);
+
+    // 清除 URL 上可能残留的 ?from= / ?justRestored= / ?state= 查询参数，防后续刷新回滚
+    try {
+      if (window.location.search) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {}
+
+    // 清理未完成的对白、弹窗与焦点
+    epilogueNarrLines = [];
+    epilogueNarrDone = null;
+    el('narrativeBox').hidden = true;
+    el('pauseModal').hidden = true;
+    el('epilogueEndModal').hidden = true;
+    el('cover').hidden = true;
+    el('cover').classList.remove('fading-out');
+    spatialUI.closeMenu();
+    spatialUI.setDialogue({ visible: false });
+    spatialUI.setFocus({});
+    spatialUI.setLoadingBanner({ visible: false });
+    spatialUI.setMissionVisible(true);
+
+    // 彻底重置展厅所有 3D 视觉状态：暖木 → 冷白、画作恢复噪点、展台降回地下、信物与肖像隐去
+    warmth = 0;
+    pedestalRise = 0;
+    portraitReveal = 0;
+    inscriptionFade = 0;
+    revealAnimating = false;
+    epilogueAwakenAnnounced = false;
+    pedestalSoundPlayed = false;
+    lastFocusKey = null;
+    activeFocus = null;
+    portalState = null;
+    xrProximityLock = 1.2;
+
+    for (const p of env.paintings) {
+      p.restoreVisual = 0;
+      p.hoverTarget = 0;
+      p.hoverVisual = 0;
+      p.touchVisual = 0;
+      p.shaderMat.uniforms.uRestore.value = 0;
+      p.shaderMat.uniforms.uHover.value = 0;
+      p.shaderMat.uniforms.uTouch.value = 0;
+    }
+
+    env.pedestalRoot.position.y = -1.25;
+    for (const slot of env.slots) {
+      slot.model.visible = false;
+      slot.slotLight.intensity = 0;
+      slot.beamMesh.visible = false;
+      slot.beamIntensity = 0;
+      slot.beamMat.uniforms.uIntensity.value = 0;
+      slot.ringMat.opacity = 0;
+    }
+
+    env.portraitMat.uniforms.uReveal.value = 0;
+    env.portraitFrameMat.opacity = 0;
+    env.inscriptionMat.opacity = 0;
+    env.portraitSpot.intensity = 0;
+
+    document.body.classList.remove('prologue-black');
+    document.body.classList.remove('warm');
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', '#eef2f6');
+
+    env.applyWarmth(0, performance.now() * 0.001, state);
+    refreshAllPlaques();
+
+    // 切回主展厅场景与初始观察位（正对《阿尔勒的卧室》）
+    galleryScene.add(playerRig);
+    spatialUI.attachToScene(galleryScene);
+    spatialUI.setTheme('light');
+    activeScene = galleryScene;
+
+    const { rigPos, yaw, pitch } = getEntryPose('');
+    xr.recenterRig(rigPos, yaw);
+    if (!xr.isPresenting()) camera.rotation.x = pitch;
+    playerRig.updateMatrixWorld(true);
+    if (xr.isPresenting()) renderer.xr.updateCamera?.(camera);
+    camera.updateMatrixWorld(true);
+
+    applyGalleryXRProfile();
+    audio.setSuspended(false);
+    audio.unlock();
+    audio.setProgress(0, 0);
+    audio.ecgTimer = 0.25;
+    audio.playUiClick();
+
+    mode = 'play';
+    el('hud').hidden = xr.isPresenting();
+    if (!xr.isPresenting()) canvas.focus();
+
+    if (xr.isPresenting()) {
+      xr.pulseHaptics('both', 0.34, 48);
+      fadeColorA = '#eef2f6';
+      fadeColorB = '#182430';
+      fadeOpenAlpha = 0.85;
+      spatialUI.setTransition(fadeOpenAlpha, fadeColorA, fadeColorB);
+    }
+
+    refreshHUD();
+    rebuildVRMenu();
+    probeSubprojects();
+    showToast('记忆进度已重置（0/3）！已回到白色展厅，请点击《阿尔勒的卧室》重新开始修复。', 4.8);
+  }
+
   // ================= 3D 空间 VR 菜单配置 =================
   function rebuildVRMenu() {
     const prefs = xr.getPrefs();
@@ -1076,6 +1200,12 @@ export async function startGallery() {
             rebuildVRMenu();
             showToast('三件记忆信物已集齐！画廊正转变为暖木美术馆，中央展台缓缓升起…', 4.6);
           }
+        },
+        {
+          id: 'reset',
+          label: '重置记忆进度（无需刷新）',
+          variant: 'warning',
+          onClick: () => resetGalleryProgressInPlace()
         },
         {
           id: 'exitvr',
@@ -1265,7 +1395,9 @@ export async function startGallery() {
       if (isAllRestored(state) && !epilogueAwakenAnnounced) {
         epilogueAwakenAnnounced = true;
         setTimeout(() => {
-          showToast('全部三幅画作已修复！冷白画廊正转为暖木美术馆，中央木质展台正在升起…', 5.2);
+          if (mode === 'play' && isAllRestored(state)) {
+            showToast('全部三幅画作已修复！冷白画廊正转为暖木美术馆，中央木质展台正在升起…', 5.2);
+          }
         }, 2600);
       }
     } else if (!state.visitedGallery) {
@@ -1345,19 +1477,13 @@ export async function startGallery() {
     unlockAllForPreview();
     location.assign('./index.html?autoplay=1');
   };
-  el('resetProgressBtn').onclick = () => {
-    resetState();
-    location.assign('./index.html');
-  };
+  el('resetProgressBtn').onclick = () => resetGalleryProgressInPlace();
   el('resetCoverBtn').onclick = () => {
     resetState();
     location.assign('./index.html');
   };
   el('stayWarmBtn').onclick = () => enterPlayMode(false);
-  el('restartAllBtn').onclick = () => {
-    resetState();
-    location.assign('./index.html');
-  };
+  el('restartAllBtn').onclick = () => resetGalleryProgressInPlace();
 
   const lookControls = createLookControls({
     canvas,
