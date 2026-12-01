@@ -387,10 +387,11 @@ export function createXRRig({
 
   function update(dt, timeSec = 0) {
     const presenting = renderer.xr.isPresenting;
-    const xrCamera = presenting ? renderer.xr.getCamera(camera) : camera;
 
     if (!presenting) {
       if (simPreview && spatialUI) {
+        playerRig.updateMatrixWorld(true);
+        camera.updateMatrixWorld(true);
         const desktopRay = {
           origin: camera.getWorldPosition(new THREE.Vector3()),
           direction: camera.getWorldDirection(new THREE.Vector3())
@@ -406,6 +407,13 @@ export function createXRRig({
     const session = renderer.xr.getSession();
     if (!session) return null;
 
+    // 同步当前帧最新的 playerRig 矩阵与 HMD 相机姿态，杜绝分段转向或刚切场景时读取旧朝向！
+    playerRig.updateMatrixWorld(true);
+    if (typeof renderer.xr.updateCamera === 'function') {
+      renderer.xr.updateCamera(camera);
+    }
+    camera.updateMatrixWorld(true);
+
     if (turnCooldown > 0) turnCooldown -= dt;
     if (menuBtnCooldown > 0) menuBtnCooldown -= dt;
 
@@ -416,6 +424,7 @@ export function createXRRig({
     let menuBtnNow = false;
     let advancePressed = false;
     let movingIntensity = 0;
+    const menuCurrentlyOpen = Boolean(spatialUI?.isMenuOpen());
 
     for (const source of session.inputSources) {
       const gp = source.gamepad;
@@ -445,15 +454,18 @@ export function createXRRig({
         if (bSecondary) menuBtnNow = true;
         if (profile.enableFlight && bPrimary) verticalInput += 1;
       } else if (side === 'right') {
-        if (prefs.turnMode === 'smooth') {
-          if (Math.abs(ax) > 0.18) {
-            playerRig.rotation.y -= ax * 1.65 * dt;
-            movingIntensity = Math.max(movingIntensity, Math.abs(ax) * 0.7);
+        // 菜单打开期间锁定右摇杆转向，防止误转导致菜单偏到侧面或背面！
+        if (!menuCurrentlyOpen) {
+          if (prefs.turnMode === 'smooth') {
+            if (Math.abs(ax) > 0.18) {
+              playerRig.rotation.y -= ax * 1.65 * dt;
+              movingIntensity = Math.max(movingIntensity, Math.abs(ax) * 0.7);
+            }
+          } else if (turnCooldown <= 0 && Math.abs(ax) > 0.65) {
+            playerRig.rotation.y -= Math.sign(ax) * (Math.PI / 6);
+            turnCooldown = 0.28;
+            pulseHaptics('right', 0.15, 16);
           }
-        } else if (turnCooldown <= 0 && Math.abs(ax) > 0.65) {
-          playerRig.rotation.y -= Math.sign(ax) * (Math.PI / 6);
-          turnCooldown = 0.28;
-          pulseHaptics('right', 0.15, 16);
         }
 
         if (profile.enableFlight) {
@@ -466,9 +478,13 @@ export function createXRRig({
       }
     }
 
+    // 若本帧发生了分段/平滑转向，先立即同步矩阵后再计算移动与菜单朝向！
+    playerRig.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+
     if (menuBtnNow && !prevMenuPressed && menuBtnCooldown <= 0) {
       menuBtnCooldown = 0.35;
-      const isOpen = spatialUI?.toggleMenu(xrCamera);
+      const isOpen = spatialUI?.toggleMenu(camera);
       pulseHaptics('both', 0.25, 22);
       profile.onMenuToggle?.(isOpen);
     }
@@ -480,7 +496,7 @@ export function createXRRig({
 
     if (!spatialUI?.isMenuOpen()) {
       if (forwardInput !== 0 || strafeInput !== 0) {
-        xrCamera.getWorldDirection(headDir);
+        camera.getWorldDirection(headDir);
         headDir.y = 0;
         if (headDir.lengthSq() > 0.0001) headDir.normalize();
         headRight.crossVectors(headDir, upVec).normalize();
@@ -500,6 +516,8 @@ export function createXRRig({
       }
     }
 
+    playerRig.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
     spatialUI?.setVignette(prefs.vignette ? movingIntensity * 0.85 : 0);
 
     let activeRay = null;
@@ -544,7 +562,7 @@ export function createXRRig({
       }
     }
 
-    spatialUI?.update(dt, xrCamera, timeSec);
+    spatialUI?.update(dt, camera, timeSec);
     return activeRay;
   }
 

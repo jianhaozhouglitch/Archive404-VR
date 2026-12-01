@@ -75,8 +75,8 @@ const VR_PRESETS = {
     clipXY: 1.24,
     blurAmount: 0.24,
     minAlpha: 0.014,
-    framebufferScale: 0.80,
-    foveation: 0.85
+    framebufferScale: 0.84,
+    foveation: 0.62
   },
   high: {
     name: 'VR 高清',
@@ -87,8 +87,8 @@ const VR_PRESETS = {
     clipXY: 1.24,
     blurAmount: 0.22,
     minAlpha: 0.01,
-    framebufferScale: 0.90,
-    foveation: 0.65
+    framebufferScale: 0.92,
+    foveation: 0.45
   }
 };
 

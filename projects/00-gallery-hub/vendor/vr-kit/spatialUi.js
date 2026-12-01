@@ -2,8 +2,9 @@ import * as THREE from 'three';
 
 /**
  * 《第404号档案馆 VR》3D 空间 VR HUD / 对话框 / 交互菜单 / 舒适度晕影 / 转场穹顶
- * 在 WebXR immersive-vr 立体头显模式下，普通 2D HTML 无法显示在头显中，
- * 本模块将所有任务提示、人物对话、交互标签、暂停菜单、返回主展厅按钮与转场融入 3D 空间。
+ * 针对 Meta Quest 2 / 3 / 3S 光学清晰区优化：
+ * - 所有 HUD 提示器拉近至 0.92m ~ 0.96m 黄金舒适阅读距离，放大高 DPI 中文粗体字号
+ * - VR 菜单永远基于最新帧 HMD 世界朝向精确正对视线中心，防倒置/防背面镜像，转头偏离时自动平滑跟回
  */
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -34,7 +35,7 @@ function wrapChineseText(ctx, text, maxWidth) {
   return lines;
 }
 
-function makeCanvasPlane(widthPx, heightPx, widthM, heightM, renderOrder = 950) {
+function makeCanvasPlane(widthPx, heightPx, widthM, heightM, renderOrder = 950, doubleSided = false) {
   const canvas = document.createElement('canvas');
   canvas.width = widthPx;
   canvas.height = heightPx;
@@ -43,12 +44,13 @@ function makeCanvasPlane(widthPx, heightPx, widthM, heightM, renderOrder = 950) 
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
   const material = new THREE.MeshBasicMaterial({
     map: texture,
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    side: THREE.DoubleSide
+    side: doubleSided ? THREE.DoubleSide : THREE.FrontSide
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(widthM, heightM), material);
   mesh.renderOrder = renderOrder;
@@ -64,44 +66,45 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   root.visible = false;
   scene.add(root);
 
-  // ================= 1. 头部柔和跟随容器（任务栏 + 对话框 + Toast） =================
+  // ================= 1. 头部柔和跟随容器（近距清晰任务栏 + Toast + 对话框 + 加载卡） =================
   const hudAnchor = new THREE.Group();
   hudAnchor.name = 'vr-hud-anchor';
   root.add(hudAnchor);
 
-  const missionCard = makeCanvasPlane(1024, 210, 0.86, 0.176, 950);
-  missionCard.mesh.position.set(0, 0.44, -1.58);
-  missionCard.mesh.rotation.x = 0.12;
+  // 拉近至 0.96m 且高度控制在视野中上清晰区（避开 Quest FFR 边缘模糊带）
+  const missionCard = makeCanvasPlane(1280, 336, 0.78, 0.205, 950);
+  missionCard.mesh.position.set(0, 0.255, -0.96);
+  missionCard.mesh.rotation.x = 0.14;
   hudAnchor.add(missionCard.mesh);
 
-  const toastCard = makeCanvasPlane(920, 124, 0.78, 0.105, 955);
-  toastCard.mesh.position.set(0, 0.25, -1.56);
+  const toastCard = makeCanvasPlane(1152, 180, 0.74, 0.115, 955);
+  toastCard.mesh.position.set(0, 0.085, -0.94);
+  toastCard.mesh.rotation.x = 0.05;
   toastCard.mesh.visible = false;
   hudAnchor.add(toastCard.mesh);
 
-  const dialogueCard = makeCanvasPlane(1080, 360, 0.96, 0.32, 965);
-  dialogueCard.mesh.position.set(0, -0.22, -1.42);
-  dialogueCard.mesh.rotation.x = -0.10;
+  const dialogueCard = makeCanvasPlane(1280, 506, 0.86, 0.34, 965);
+  dialogueCard.mesh.position.set(0, -0.175, -0.92);
+  dialogueCard.mesh.rotation.x = -0.12;
   dialogueCard.mesh.visible = false;
   hudAnchor.add(dialogueCard.mesh);
 
-  // 3D 沉浸切场景加载卡片（在转场穹顶之上渲染，VR 内无缝跃迁时不退出头显！）
-  const loadingCard = makeCanvasPlane(1024, 280, 0.96, 0.26, 998);
-  loadingCard.mesh.position.set(0, 0.02, -1.45);
+  const loadingCard = makeCanvasPlane(1280, 416, 0.86, 0.28, 998);
+  loadingCard.mesh.position.set(0, 0.0, -0.95);
   loadingCard.mesh.visible = false;
   hudAnchor.add(loadingCard.mesh);
 
   // ================= 2. 世界空间目标聚焦标签与指引光点 =================
-  const focusTag = makeCanvasPlane(720, 128, 0.56, 0.10, 970);
+  const focusTag = makeCanvasPlane(960, 200, 0.66, 0.138, 970, true);
   focusTag.mesh.visible = false;
   root.add(focusTag.mesh);
 
   const focusRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.036, 0.052, 28),
+    new THREE.RingGeometry(0.036, 0.054, 28),
     new THREE.MeshBasicMaterial({
       color: 0xffdf99,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       depthTest: false,
       depthWrite: false,
       side: THREE.DoubleSide
@@ -112,11 +115,11 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   root.add(focusRing);
 
   const guideDiamond = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.055, 0),
+    new THREE.OctahedronGeometry(0.058, 0),
     new THREE.MeshBasicMaterial({
       color: 0xf4c871,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.85,
       wireframe: true,
       depthTest: false,
       depthWrite: false
@@ -126,20 +129,20 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   guideDiamond.visible = false;
   root.add(guideDiamond);
 
-  // ================= 3. 3D 空间交互菜单（按键 Y / B 打开，射线扳机点击） =================
+  // ================= 3. 3D 空间交互菜单（按键 Y / B 打开，近距 1.05m 永远正对玩家视线） =================
   const menuGroup = new THREE.Group();
   menuGroup.name = 'vr-spatial-menu';
   menuGroup.visible = false;
   root.add(menuGroup);
 
-  const MENU_W = 1.04;
-  const MENU_H = 1.18;
-  const menuBg = makeCanvasPlane(1024, 1160, MENU_W, MENU_H, 980);
+  const MENU_W = 0.94;
+  const MENU_H = 1.06;
+  const menuBg = makeCanvasPlane(1024, 1160, MENU_W, MENU_H, 980, false);
   menuGroup.add(menuBg.mesh);
 
   const menuHitPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(MENU_W, MENU_H),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })
   );
   menuHitPlane.position.z = 0.004;
   menuGroup.add(menuHitPlane);
@@ -220,7 +223,7 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   // ================= 内部状态与脏检查 =================
   let enabled = false;
   let hudInitialized = false;
-  let missionState = { title: '第404号档案馆 · VR', mission: '', sub: '', hint: '左手摇杆移动 · 右手转向 · 扳机交互 · Y/B 菜单' };
+  let missionState = { title: '第404号档案馆 · VR', mission: '', sub: '', hint: 'Y / B 键菜单' };
   let missionDirty = true;
   let dialogueState = { visible: false, speaker: '', text: '', tip: '扣动扳机键 / 按 A 继续' };
   let dialogueDirty = false;
@@ -234,6 +237,10 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   let menuButtonRects = [];
   let menuOpen = false;
   let menuDirty = true;
+  let menuTargetPos = new THREE.Vector3();
+  let menuTargetQuat = new THREE.Quaternion();
+  let menuInitialized = false;
+  let menuAnchorHeadPos = new THREE.Vector3();
 
   let vignetteTarget = 0;
   let vignetteCurrent = 0;
@@ -243,11 +250,53 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   const headQuat = new THREE.Quaternion();
   const headDir = new THREE.Vector3();
   const flatDir = new THREE.Vector3();
+  const toMenuFlat = new THREE.Vector3();
   const targetHudPos = new THREE.Vector3();
   const targetHudQuat = new THREE.Quaternion();
-  const lookMat = new THREE.Matrix4();
+  const focusAnchorWorld = new THREE.Vector3();
+  const toEyeDir = new THREE.Vector3();
   const upVec = new THREE.Vector3(0, 1, 0);
+  const eulerY = new THREE.Euler(0, 0, 0, 'YXZ');
   const raycaster = new THREE.Raycaster();
+
+  // 稳定计算水平正前方向量（即使玩家抬头/低头接近垂直也能准确投影）
+  function computeFlatForward(cam, outDir) {
+    cam.getWorldDirection(headDir);
+    outDir.set(headDir.x, 0, headDir.z);
+    if (outDir.lengthSq() < 0.01) {
+      // 垂直低头/抬头时回退使用头显局部 -Y/+Y 在水平面的投影
+      cam.getWorldQuaternion(headQuat);
+      outDir.set(0, headDir.y > 0 ? -1 : 1, 0).applyQuaternion(headQuat);
+      outDir.y = 0;
+      if (outDir.lengthSq() < 0.0001) outDir.set(0, 0, -1);
+    }
+    return outDir.normalize();
+  }
+
+  // 计算仅绕 Y 轴的精确朝向（+Z 面向玩家眼睛，绝对水平无歪斜、无背面翻转）
+  function computeFacingEyeYawQuat(panelPos, eyePos, outQuat) {
+    const yaw = Math.atan2(eyePos.x - panelPos.x, eyePos.z - panelPos.z);
+    eulerY.set(0, yaw, 0, 'YXZ');
+    return outQuat.setFromEuler(eulerY);
+  }
+
+  function placeMenuInFrontOf(cam, immediate = false) {
+    if (!cam) return;
+    cam.getWorldPosition(headPos);
+    computeFlatForward(cam, flatDir);
+
+    menuAnchorHeadPos.copy(headPos);
+    menuTargetPos.copy(headPos).addScaledVector(flatDir, 1.05);
+    menuTargetPos.y = Math.max(0.45, headPos.y - 0.04);
+    computeFacingEyeYawQuat(menuTargetPos, headPos, menuTargetQuat);
+
+    if (immediate || !menuInitialized) {
+      menuGroup.position.copy(menuTargetPos);
+      menuGroup.quaternion.copy(menuTargetQuat);
+      menuGroup.updateMatrixWorld(true);
+      menuInitialized = true;
+    }
+  }
 
   function drawMission() {
     missionDirty = false;
@@ -255,40 +304,49 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    roundRect(ctx, 10, 10, w - 20, h - 20, 28);
-    ctx.fillStyle = isLight ? 'rgba(248, 250, 252, 0.86)' : 'rgba(13, 18, 24, 0.82)';
+    // 高对比度深色毛玻璃底板（即使在纯白展厅也能保证文字锐利清晰）
+    roundRect(ctx, 12, 12, w - 24, h - 24, 34);
+    ctx.fillStyle = isLight ? 'rgba(18, 28, 40, 0.90)' : 'rgba(10, 15, 22, 0.90)';
     ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = isLight ? 'rgba(92, 118, 146, 0.38)' : 'rgba(232, 194, 126, 0.42)';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = isLight ? 'rgba(235, 200, 130, 0.65)' : 'rgba(242, 204, 130, 0.58)';
     ctx.stroke();
 
-    // 顶部标签
-    ctx.fillStyle = isLight ? '#4f6d8a' : '#e6be78';
-    ctx.font = '600 24px "Microsoft YaHei", "PingFang SC", sans-serif';
+    // 顶部章节标题
+    ctx.fillStyle = '#f3cc7e';
+    ctx.font = '700 36px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillText(missionState.title, 42, 28);
+    ctx.fillText(missionState.title, 44, 30);
 
-    // 右上角快捷键说明
+    // 右上角简明提示
     if (missionState.hint) {
       ctx.save();
       ctx.textAlign = 'right';
-      ctx.fillStyle = isLight ? 'rgba(54, 72, 92, 0.72)' : 'rgba(218, 224, 232, 0.68)';
-      ctx.font = '400 20px "Microsoft YaHei", "PingFang SC", sans-serif';
-      ctx.fillText(missionState.hint, w - 42, 30);
+      ctx.fillStyle = 'rgba(226, 234, 244, 0.85)';
+      ctx.font = '600 28px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText(missionState.hint, w - 44, 34);
       ctx.restore();
     }
 
-    // 主任务文本
-    ctx.fillStyle = isLight ? '#182430' : '#f7f3eb';
-    ctx.font = '700 34px "Microsoft YaHei", "PingFang SC", sans-serif';
-    const mLines = wrapChineseText(ctx, missionState.mission || '自由探索场景', w - 84);
-    ctx.fillText(mLines[0] || '', 42, 74);
+    // 主任务大号加粗文本（自动换行支持 2 行，绝不截断）
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 50px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const mLines = wrapChineseText(ctx, missionState.mission || '自由探索场景', w - 88);
+    ctx.fillText(mLines[0] || '', 44, 92);
 
-    // 副信息（随身信物 / 计数）
-    if (missionState.sub || mLines[1]) {
-      ctx.fillStyle = isLight ? '#385168' : '#d5c7a8';
-      ctx.font = '500 24px "Microsoft YaHei", "PingFang SC", sans-serif';
-      ctx.fillText(missionState.sub || mLines[1], 42, 134);
+    if (mLines[1]) {
+      ctx.fillStyle = '#f5efe2';
+      ctx.font = '700 42px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText(mLines[1], 44, 156);
+    }
+
+    // 底部随身信物 / 状态栏
+    const subY = mLines[1] ? 228 : 182;
+    if (missionState.sub) {
+      ctx.fillStyle = '#e7d2a4';
+      ctx.font = '600 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+      const subLines = wrapChineseText(ctx, missionState.sub, w - 88);
+      ctx.fillText(subLines[0] || '', 44, subY);
     }
 
     texture.needsUpdate = true;
@@ -299,18 +357,24 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
     if (!msg) return;
-    roundRect(ctx, 12, 12, w - 24, h - 24, 22);
-    ctx.fillStyle = 'rgba(22, 30, 38, 0.88)';
+    roundRect(ctx, 14, 14, w - 28, h - 28, 30);
+    ctx.fillStyle = 'rgba(14, 21, 30, 0.93)';
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(238, 200, 128, 0.56)';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(245, 206, 128, 0.78)';
     ctx.stroke();
 
-    ctx.fillStyle = '#fff5e0';
-    ctx.font = '600 27px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillStyle = '#fff9ec';
+    ctx.font = '700 40px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(msg.slice(0, 36), w / 2, h / 2);
+    const lines = wrapChineseText(ctx, msg, w - 84).slice(0, 2);
+    if (lines.length === 1) {
+      ctx.fillText(lines[0], w / 2, h / 2);
+    } else {
+      ctx.fillText(lines[0], w / 2, h / 2 - 26);
+      ctx.fillText(lines[1], w / 2, h / 2 + 26);
+    }
     ctx.textAlign = 'left';
     texture.needsUpdate = true;
   }
@@ -323,30 +387,30 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     dialogueCard.mesh.visible = dialogueState.visible;
     if (!dialogueState.visible) return;
 
-    roundRect(ctx, 12, 12, w - 24, h - 24, 30);
-    ctx.fillStyle = 'rgba(11, 16, 22, 0.90)';
+    roundRect(ctx, 14, 14, w - 28, h - 28, 36);
+    ctx.fillStyle = 'rgba(9, 14, 21, 0.94)';
     ctx.fill();
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = 'rgba(236, 198, 124, 0.62)';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(242, 204, 128, 0.78)';
     ctx.stroke();
 
-    ctx.fillStyle = '#f0c87a';
-    ctx.font = '700 28px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillStyle = '#f5ce80';
+    ctx.font = '700 40px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillText(dialogueState.speaker || '档案记录', 46, 36);
+    ctx.fillText(dialogueState.speaker || '档案记录', 52, 40);
 
-    ctx.fillStyle = '#f8f5ef';
-    ctx.font = '500 34px "Microsoft YaHei", "PingFang SC", sans-serif';
-    const lines = wrapChineseText(ctx, dialogueState.text, w - 92).slice(0, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 46px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const lines = wrapChineseText(ctx, dialogueState.text, w - 104).slice(0, 4);
     lines.forEach((line, idx) => {
-      ctx.fillText(line, 46, 92 + idx * 50);
+      ctx.fillText(line, 52, 110 + idx * 68);
     });
 
     ctx.save();
     ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(240, 208, 144, 0.9)';
-    ctx.font = '600 24px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(dialogueState.tip || '扣动扳机键继续', w - 46, h - 56);
+    ctx.fillStyle = '#f7d894';
+    ctx.font = '700 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillText(dialogueState.tip || '扣动扳机键 / 按 A 继续', w - 52, h - 72);
     ctx.restore();
 
     texture.needsUpdate = true;
@@ -360,15 +424,15 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     ctx.clearRect(0, 0, w, h);
     if (!label) return;
 
-    roundRect(ctx, 10, 10, w - 20, h - 20, 44);
-    ctx.fillStyle = 'rgba(14, 20, 27, 0.88)';
+    roundRect(ctx, 14, 14, w - 28, h - 28, 56);
+    ctx.fillStyle = 'rgba(10, 16, 24, 0.94)';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(246, 206, 126, 0.82)';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(248, 210, 128, 0.90)';
     ctx.stroke();
 
-    ctx.fillStyle = '#fff8ea';
-    ctx.font = '700 32px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 48px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, w / 2, h / 2);
@@ -383,31 +447,30 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     ctx.clearRect(0, 0, w, h);
     menuButtonRects = [];
 
-    roundRect(ctx, 16, 16, w - 32, h - 32, 40);
-    ctx.fillStyle = 'rgba(12, 18, 25, 0.93)';
+    roundRect(ctx, 16, 16, w - 32, h - 32, 42);
+    ctx.fillStyle = 'rgba(10, 16, 24, 0.95)';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(232, 194, 124, 0.52)';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(240, 202, 128, 0.65)';
     ctx.stroke();
 
-    // 标题
-    ctx.fillStyle = '#f2cc84';
-    ctx.font = '700 40px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillStyle = '#f5d084';
+    ctx.font = '700 46px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'center';
-    ctx.fillText(menuTitle, w / 2, 54);
+    ctx.fillText(menuTitle, w / 2, 48);
 
-    ctx.fillStyle = 'rgba(220, 228, 238, 0.78)';
-    ctx.font = '400 25px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillStyle = 'rgba(226, 234, 244, 0.85)';
+    ctx.font = '500 28px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.fillText(menuSubtitle, w / 2, 114);
 
-    const startY = 176;
-    const gap = 18;
-    const padX = 64;
+    const startY = 172;
+    const gap = 16;
+    const padX = 56;
     const btnW = w - padX * 2;
     const count = Math.max(1, menuItems.length);
-    const availH = h - startY - 64;
-    const btnH = Math.min(92, Math.floor((availH - gap * (count - 1)) / count));
+    const availH = h - startY - 56;
+    const btnH = Math.min(96, Math.floor((availH - gap * (count - 1)) / count));
 
     menuItems.forEach((item, i) => {
       const y = startY + i * (btnH + gap);
@@ -415,28 +478,27 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
       const isAccent = item.variant === 'primary';
       const isDanger = item.variant === 'danger';
 
-      roundRect(ctx, padX, y, btnW, btnH, 20);
+      roundRect(ctx, padX, y, btnW, btnH, 22);
       if (isHover) {
-        ctx.fillStyle = isDanger ? 'rgba(196, 68, 60, 0.92)' : 'rgba(235, 188, 102, 0.94)';
+        ctx.fillStyle = isDanger ? 'rgba(206, 68, 60, 0.95)' : 'rgba(240, 194, 108, 0.96)';
       } else if (isAccent) {
-        ctx.fillStyle = 'rgba(66, 98, 128, 0.72)';
+        ctx.fillStyle = 'rgba(62, 98, 132, 0.82)';
       } else if (isDanger) {
-        ctx.fillStyle = 'rgba(110, 40, 42, 0.56)';
+        ctx.fillStyle = 'rgba(124, 42, 44, 0.68)';
       } else {
-        ctx.fillStyle = 'rgba(34, 46, 58, 0.84)';
+        ctx.fillStyle = 'rgba(32, 44, 58, 0.88)';
       }
       ctx.fill();
-      ctx.lineWidth = isHover ? 3.5 : 2;
-      ctx.strokeStyle = isHover ? '#fff6e2' : 'rgba(230, 200, 140, 0.35)';
+      ctx.lineWidth = isHover ? 4 : 2.2;
+      ctx.strokeStyle = isHover ? '#fff8e8' : 'rgba(235, 202, 138, 0.42)';
       ctx.stroke();
 
-      ctx.fillStyle = isHover && !isDanger ? '#14191f' : '#f8f5ee';
-      ctx.font = '600 30px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillStyle = isHover && !isDanger ? '#121820' : '#ffffff';
+      ctx.font = '700 35px "Microsoft YaHei", "PingFang SC", sans-serif';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       ctx.fillText(item.label, w / 2, y + btnH / 2);
 
-      // 存储归一化 UV 命中框（Three.js Plane UV: u 左->右 0..1, v 下->上 0..1）
       menuButtonRects.push({
         item,
         u0: padX / w,
@@ -455,6 +517,7 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     root.visible = enabled;
     if (!enabled) {
       menuOpen = false;
+      menuInitialized = false;
       menuGroup.visible = false;
       focusTag.mesh.visible = false;
       focusRing.visible = false;
@@ -500,9 +563,10 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
       drawFocusLabel(label);
       focusTag.mesh.visible = true;
       focusRing.visible = true;
+      focusAnchorWorld.copy(worldPoint);
       focusRing.position.copy(worldPoint);
       focusTag.mesh.position.copy(worldPoint);
-      focusTag.mesh.position.y += 0.17;
+      focusTag.mesh.position.y += 0.19;
       guideDiamond.visible = false;
     } else {
       focusTag.mesh.visible = false;
@@ -523,32 +587,27 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     menuDirty = true;
   }
 
-  function openMenu(xrCamera) {
+  function openMenu(headCam) {
     menuOpen = true;
     menuGroup.visible = true;
     hoveredButtonId = null;
     menuDirty = true;
-    if (xrCamera) {
-      xrCamera.getWorldPosition(headPos);
-      xrCamera.getWorldDirection(headDir);
-      flatDir.set(headDir.x, 0, headDir.z);
-      if (flatDir.lengthSq() < 0.0001) flatDir.set(0, 0, -1);
-      flatDir.normalize();
-      menuGroup.position.copy(headPos).addScaledVector(flatDir, 1.38);
-      menuGroup.position.y = Math.max(0.8, headPos.y - 0.06);
-      menuGroup.lookAt(headPos.x, menuGroup.position.y, headPos.z);
+    menuInitialized = false;
+    if (headCam) {
+      placeMenuInFrontOf(headCam, true);
     }
   }
 
   function closeMenu() {
     menuOpen = false;
+    menuInitialized = false;
     menuGroup.visible = false;
     hoveredButtonId = null;
   }
 
-  function toggleMenu(xrCamera) {
+  function toggleMenu(headCam) {
     if (menuOpen) closeMenu();
-    else openMenu(xrCamera);
+    else openMenu(headCam);
     return menuOpen;
   }
 
@@ -560,6 +619,7 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
       }
       return null;
     }
+    menuGroup.updateMatrixWorld(true);
     raycaster.set(ray.origin, ray.direction);
     const hits = raycaster.intersectObject(menuHitPlane, false);
     if (!hits.length || !hits[0].uv) {
@@ -614,27 +674,30 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    roundRect(ctx, 14, 14, w - 28, h - 28, 32);
-    ctx.fillStyle = 'rgba(10, 15, 22, 0.86)';
+    roundRect(ctx, 16, 16, w - 32, h - 32, 38);
+    ctx.fillStyle = 'rgba(10, 15, 22, 0.92)';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(244, 206, 132, 0.72)';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(246, 208, 132, 0.82)';
     ctx.stroke();
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     if (stage) {
-      ctx.fillStyle = '#f0c87c';
-      ctx.font = '600 26px "Microsoft YaHei", "PingFang SC", sans-serif';
-      ctx.fillText(stage, w / 2, 38);
+      ctx.fillStyle = '#f3cc7e';
+      ctx.font = '700 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText(stage, w / 2, 48);
     }
-    ctx.fillStyle = '#fff9ee';
-    ctx.font = '700 44px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(title || '正在跃迁场景…', w / 2, 86);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 58px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillText(title || '正在跃迁场景…', w / 2, 114);
 
-    ctx.fillStyle = 'rgba(222, 232, 242, 0.88)';
-    ctx.font = '500 26px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(subtitle || '请保持佩戴头显，即将无缝进入下一场景…', w / 2, 168);
+    ctx.fillStyle = '#e8eff7';
+    ctx.font = '600 36px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const lines = wrapChineseText(ctx, subtitle || '请保持佩戴头显，即将无缝进入下一场景…', w - 96).slice(0, 2);
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, w / 2, 222 + idx * 54);
+    });
     ctx.textAlign = 'left';
     texture.needsUpdate = true;
   }
@@ -655,8 +718,8 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     setDialogue({ visible: false });
   }
 
-  function update(dt, xrCamera, timeSec = 0) {
-    if (!enabled || !xrCamera) return;
+  function update(dt, headCam, timeSec = 0) {
+    if (!enabled || !headCam) return;
     if (missionDirty) drawMission();
     if (dialogueDirty) drawDialogue();
     if (menuDirty && menuOpen) drawMenu();
@@ -668,9 +731,9 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
       }
     }
 
-    xrCamera.getWorldPosition(headPos);
-    xrCamera.getWorldQuaternion(headQuat);
-    xrCamera.getWorldDirection(headDir);
+    headCam.getWorldPosition(headPos);
+    headCam.getWorldQuaternion(headQuat);
+    computeFlatForward(headCam, flatDir);
 
     // 舒适度晕影与转场穹顶紧随头部中心
     vignetteCurrent = THREE.MathUtils.damp(vignetteCurrent, vignetteTarget, 9.0, dt);
@@ -685,29 +748,52 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
       transitionMat.uniforms.uTime.value = timeSec;
     }
 
-    // 头部柔和跟随 HUD（保持水平防歪斜，温和滞后不眩晕）
-    flatDir.set(headDir.x, 0, headDir.z);
-    if (flatDir.lengthSq() < 0.0001) flatDir.set(0, 0, -1);
-    flatDir.normalize();
+    // 头部柔和跟随 HUD（精确纯 Y 轴偏航，hudAnchor 的 -Z 指向 flatDir，绝对水平不歪斜）
     targetHudPos.copy(headPos);
-    lookMat.lookAt(headPos, headPos.clone().add(flatDir), upVec);
-    targetHudQuat.setFromRotationMatrix(lookMat);
+    const hudYaw = Math.atan2(-flatDir.x, -flatDir.z);
+    eulerY.set(0, hudYaw, 0, 'YXZ');
+    targetHudQuat.setFromEuler(eulerY);
 
     if (!hudInitialized) {
       hudAnchor.position.copy(targetHudPos);
       hudAnchor.quaternion.copy(targetHudQuat);
       hudInitialized = true;
     } else {
-      const alpha = 1 - Math.exp(-5.5 * dt);
-      hudAnchor.position.lerp(targetHudPos, Math.min(1, alpha * 1.4));
+      const alpha = 1 - Math.exp(-6.5 * dt);
+      hudAnchor.position.lerp(targetHudPos, Math.min(1, alpha * 1.45));
       hudAnchor.quaternion.slerp(targetHudQuat, alpha);
     }
 
-    // 聚焦标签始终朝向玩家眼睛，并随距离微调尺寸保证清晰易读
+    // VR 菜单自动校正：永远确保面向玩家眼睛；若玩家物理转身 > 48° 或走离 > 0.55m 则自动跟回眼前
+    if (menuOpen) {
+      if (!menuInitialized) {
+        placeMenuInFrontOf(headCam, true);
+      } else {
+        toMenuFlat.set(menuGroup.position.x - headPos.x, 0, menuGroup.position.z - headPos.z);
+        const horizDist = toMenuFlat.length();
+        const dot = horizDist > 0.01 ? toMenuFlat.divideScalar(horizDist).dot(flatDir) : -1;
+        const headMoved = headPos.distanceTo(menuAnchorHeadPos);
+        if (dot < 0.67 || headMoved > 0.55) {
+          placeMenuInFrontOf(headCam, false);
+        }
+        const mAlpha = 1 - Math.exp(-7.5 * dt);
+        menuGroup.position.lerp(menuTargetPos, mAlpha);
+        // 实时保证菜单面板的 +Z 始终正面朝向玩家眼睛
+        computeFacingEyeYawQuat(menuGroup.position, headPos, menuTargetQuat);
+        menuGroup.quaternion.slerp(menuTargetQuat, Math.min(1, mAlpha * 1.35));
+      }
+    }
+
+    // 聚焦标签始终正面朝向玩家眼睛，略微向玩家方向前移 0.14m 防穿墙，且放大到清晰易读尺寸
     if (focusTag.mesh.visible) {
+      toEyeDir.copy(headPos).sub(focusAnchorWorld);
+      const dist = toEyeDir.length();
+      if (dist > 0.001) toEyeDir.divideScalar(dist);
+      focusTag.mesh.position.copy(focusAnchorWorld).addScaledVector(toEyeDir, Math.min(0.18, dist * 0.15));
+      focusTag.mesh.position.y += 0.21;
       focusTag.mesh.lookAt(headPos);
-      const dist = focusTag.mesh.position.distanceTo(headPos);
-      const scale = THREE.MathUtils.clamp(dist * 0.56, 0.55, 1.45);
+      const effDist = focusTag.mesh.position.distanceTo(headPos);
+      const scale = THREE.MathUtils.clamp(effDist * 0.72, 0.66, 1.85);
       focusTag.mesh.scale.setScalar(scale);
     }
     if (focusRing.visible) {

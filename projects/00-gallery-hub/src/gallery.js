@@ -933,8 +933,8 @@ export async function startGallery() {
     moveSpeed: 2.05,
     sprintSpeed: 3.4,
     enableFlight: false,
-    framebufferScaleFactor: 0.85,
-    foveation: 0.8,
+    framebufferScaleFactor: 0.90,
+    foveation: 0.52,
     vrPrefs: state.vrPrefs,
     onSessionChange: presenting => {
       if (presenting) {
@@ -1024,7 +1024,10 @@ export async function startGallery() {
     if (mode !== 'play') return;
     if (xr.isPresenting()) {
       rebuildVRMenu();
-      spatialUI.toggleMenu(renderer.xr.getCamera(camera));
+      playerRig.updateMatrixWorld(true);
+      renderer.xr.updateCamera?.(camera);
+      camera.updateMatrixWorld(true);
+      spatialUI.toggleMenu(camera);
       return;
     }
     audio.playPause(true);
@@ -1176,8 +1179,10 @@ export async function startGallery() {
 
     // 分支 A：正在 VR 内无缝加载远程独立子项目（维持 72fps 3D 穹顶渲染不掉帧！）
     if (mode === 'loadingChapter') {
-      const headCam = xr.isPresenting() ? renderer.xr.getCamera(camera) : camera;
-      spatialUI.update(dt, headCam, timeSec);
+      playerRig.updateMatrixWorld(true);
+      if (xr.isPresenting()) renderer.xr.updateCamera?.(camera);
+      camera.updateMatrixWorld(true);
+      spatialUI.update(dt, camera, timeSec);
       renderer.render(activeScene, camera);
       return;
     }
