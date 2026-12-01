@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import { CAL, installDoorOpening } from './calibration.js';
-import { loadPatron, makePot, makeCup, makeRing, makeDoor, makeDoorwayFrame } from './models.js';
+import { loadPatron, makePot, makeCup, makeRing, makeDoor, makeDoorwayFrame } from './models.js?v=20261201-2048';
 import {
   loadProjectConfig,
   bootstrapArchiveContext,

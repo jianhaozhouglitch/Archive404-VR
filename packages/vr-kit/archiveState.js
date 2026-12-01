@@ -375,11 +375,15 @@ export const CHAPTER_MODULE_PATHS = {
   nighthawks: 'src/game.js'
 };
 
+export const CHAPTER_MODULE_VERSION = '20261201-2048';
+
 export function buildChapterModuleUrl(chapterId, config = null) {
   const base = resolveChapterOrigin(chapterId, config);
   const rel = CHAPTER_MODULE_PATHS[chapterId];
   if (!rel) throw new Error(`Unknown chapter module: ${chapterId}`);
-  return new URL(rel, base).toString();
+  const u = new URL(rel, base);
+  u.searchParams.set('v', CHAPTER_MODULE_VERSION);
+  return u.toString();
 }
 
 export function resolveChapterOrigin(chapterId, config = null) {

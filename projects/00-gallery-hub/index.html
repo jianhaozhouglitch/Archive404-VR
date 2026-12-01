@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#000000">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="icon" href="data:,">
   <title>《第404号档案馆》VR · 主展厅</title>
-  <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/style.css?v=20261201-2048">
   <style>
     .subproject-strip {
       display: flex;
@@ -238,7 +239,7 @@
   <output id="stats" hidden></output>
 
   <script type="module">
-    import('./src/gallery.js')
+    import('./src/gallery.js?v=20261201-2048')
       .then(m => m.startGallery())
       .catch(err => {
         console.error(err);

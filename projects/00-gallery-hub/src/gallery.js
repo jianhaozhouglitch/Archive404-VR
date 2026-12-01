@@ -22,12 +22,12 @@ import {
   buildChapterModuleUrl,
   resolveChapterOrigin,
   isStaticPathHosting
-} from '../vendor/vr-kit/archiveState.js';
-import { buildGalleryEnvironment, drawPlaque, drawInscription } from './architecture.js';
-import { createPaintSwirlSystem } from './shaders.js';
-import { GalleryAudio } from './audio.js';
-import { PROLOGUE_COPY, createPrologueScene } from './prologue.js';
-import { createEndingScene } from './ending.js';
+} from '../vendor/vr-kit/archiveState.js?v=20261201-2048';
+import { buildGalleryEnvironment, drawPlaque, drawInscription } from './architecture.js?v=20261201-2048';
+import { createPaintSwirlSystem } from './shaders.js?v=20261201-2048';
+import { GalleryAudio } from './audio.js?v=20261201-2048';
+import { PROLOGUE_COPY, createPrologueScene } from './prologue.js?v=20261201-2048';
+import { createEndingScene } from './ending.js?v=20261201-2048';
 import { bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { createXRRig } from '../vendor/vr-kit/xrRig.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
@@ -1313,6 +1313,9 @@ export async function startGallery() {
 
     const prevPrefs = { ...state.vrPrefs };
     const prevMuted = Boolean(state.muted);
+    try {
+      window.localStorage.removeItem('archive404_vr_state_v2');
+    } catch {}
     state = resetState();
     state.vrPrefs = prevPrefs;
     state.muted = prevMuted;
@@ -1322,7 +1325,7 @@ export async function startGallery() {
     justRestored = '';
 
     try {
-      if (window.location.search) {
+      if (window.location.search || window.location.hash) {
         window.history.replaceState({}, '', window.location.pathname);
       }
     } catch {}

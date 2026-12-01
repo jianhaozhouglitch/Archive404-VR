@@ -82,7 +82,7 @@
   </section>
   <output id="stats" hidden></output>
   <script type="module">
-    import('./src/game.js').then(m => m.startGame()).then(game => {
+    import('./src/game.js?v=20261201-2048').then(m => m.startGame()).then(game => {
       window.dispatchEvent(new CustomEvent('archive404:ready', { detail: game }));
     }).catch(error => {
       console.error(error);

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { CHAPTERS, isChapterUnlocked, getChapterPrerequisite } from '../vendor/vr-kit/archiveState.js';
+import { CHAPTERS, isChapterUnlocked, getChapterPrerequisite } from '../vendor/vr-kit/archiveState.js?v=20261201-2048';
 import {
   createPaintingShaderMaterial,
   createPortraitRevealMaterial,
   createLightBeamMaterial
-} from './shaders.js';
+} from './shaders.js?v=20261201-2048';
 
 // ================= 程序化美术馆级纹理生成 =================
 
@@ -232,12 +232,19 @@ export const TRUTH_INSCRIPTION_TEXT =
 
 function wrapChineseLines(ctx, text, maxWidth) {
   const lines = [];
+  const noLineStart = new Set(['，', '。', '！', '？', '、', '；', '：', '）', '》', '”', '’', ',', '.', '!', '?']);
   let line = '';
   for (const ch of String(text || '')) {
     const test = line + ch;
     if (ctx.measureText(test).width > maxWidth && line.length > 0) {
-      lines.push(line);
-      line = ch;
+      if (noLineStart.has(ch)) {
+        // 避头点：禁止中文标点出现在新行行首
+        lines.push(line + ch);
+        line = '';
+      } else {
+        lines.push(line);
+        line = ch;
+      }
     } else {
       line = test;
     }
@@ -663,7 +670,7 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
   const [bedroomTex, golcondaTex, nighthawksTex, portraitTex] = await Promise.all([
     loadTex('./assets/bedroom.jpg'),
     loadTex('./assets/golconda.jpg'),
-    loadTex('./assets/nighthawks.jpg'),
+    loadTex('./assets/nighthawks.jpg?v=20261201-2048'),
     loadTex('./assets/wife-blue-veil.jpg')
   ]);
 
