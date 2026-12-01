@@ -260,7 +260,7 @@ export async function mountInVRHost({
   const subScene = new T.Scene();
   subScene.background = new T.Color(0xb5c7d5);
 
-  onProgress?.('正在从独立子项目 II 加载《戈尔康达》3DGS 与浮空人物…');
+  onProgress?.('正在加载《戈尔康达》3DGS 记忆场景与浮空人物…');
   const spark = new SparkRenderer(createCrispSparkOptions(renderer, 'golconda'));
   subScene.add(spark);
 
@@ -390,7 +390,7 @@ export async function mountInVRHost({
       sub = '保持佩戴头显';
     }
     spatialUI.setMission({
-      title: '子项目 II · 《戈尔康达》VR 浮空',
+      title: '《戈尔康达》VR 浮空',
       mission: m,
       sub,
       hint: '左手 Y 打开 VR 菜单'
@@ -499,7 +499,7 @@ export async function mountInVRHost({
     const prefs = xr.getPrefs();
     spatialUI.setMenuConfig({
       title: '《戈尔康达》· VR 飞行菜单',
-      subtitle: '独立子项目 II · 无缝热挂载中',
+      subtitle: '第二幅记忆画作 · 扳机选择',
       items: [
         { id: 'resume', label: '继续空中探索', variant: 'primary', onClick: () => spatialUI.closeMenu() },
         { id: 'back', label: '无缝返回主展厅（不退出 VR）', onClick: () => { spatialUI.closeMenu(); leaving = true; onReturn?.({ fromChapter: 'golconda', justRestored: false }); } },
@@ -766,7 +766,7 @@ export async function start() {
       sub = '正在同步进度';
     }
     spatialUI.setMission({
-      title: '子项目 II · 《戈尔康达》VR 浮空',
+      title: '《戈尔康达》VR 浮空',
       mission: m,
       sub,
       hint: '左手 Y 打开 VR 菜单'
@@ -967,7 +967,7 @@ export async function start() {
     const prefs = xr.getPrefs();
     spatialUI.setMenuConfig({
       title: '《戈尔康达》· VR 飞行菜单',
-      subtitle: '独立子项目 II · 扳机选择',
+      subtitle: '第二幅记忆画作 · 扳机选择',
       items: [
         { id: 'resume', label: '继续空中探索', variant: 'primary', onClick: () => spatialUI.closeMenu() },
         { id: 'back', label: '返回第404号档案馆主展厅', onClick: () => returnToGallery(false) },
@@ -1064,7 +1064,7 @@ export async function start() {
         if (sceneReady) setMode('play', true);
         else {
           spatialUI.setTransition(1, '#8bb6d6', '#1e2730');
-          spatialUI.setLoadingBanner({ visible: true, stage: '子项目 II', title: '《戈尔康达》', subtitle: '正在加载红屋顶庭院 3DGS，请稍候…' });
+          spatialUI.setLoadingBanner({ visible: true, stage: '第二阶段 · 中年迷惘期', title: '《戈尔康达》', subtitle: '正在加载红屋顶庭院，请稍候…' });
         }
         rebuildVRMenu();
       } else {

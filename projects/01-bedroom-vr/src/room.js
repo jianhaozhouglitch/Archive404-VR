@@ -83,7 +83,7 @@ export async function mountInVRHost({
   const subScene = new T.Scene();
   subScene.background = new T.Color(0x586574);
 
-  onProgress?.('正在从独立子项目 I 加载《阿尔勒的卧室》3DGS 扫描…');
+  onProgress?.('正在加载《阿尔勒的卧室》3DGS 记忆场景…');
   const spark = new SparkRenderer(createCrispSparkOptions(renderer, 'indoor'));
   subScene.add(spark);
 
@@ -154,7 +154,7 @@ export async function mountInVRHost({
       ? '抽屉正缓缓拉开…'
       : '窗边的向日葵已归位，正在无缝返回主展厅…';
     spatialUI.setMission({
-      title: '子项目 I · 《阿尔勒的卧室》VR',
+      title: '《阿尔勒的卧室》VR',
       mission: m,
       sub: pocketText ? `随身携带：${pocketText}` : '左摇杆行走 · 右转向 · 扳机或伸手交互',
       hint: 'Y / B 键打开 VR 菜单'
@@ -282,7 +282,7 @@ export async function mountInVRHost({
     const prefs = xr.getPrefs();
     spatialUI.setMenuConfig({
       title: '《阿尔勒的卧室》· VR 菜单',
-      subtitle: '独立子项目 I · 无缝热挂载中',
+      subtitle: '第一幅记忆画作 · 扳机选择',
       items: [
         { id: 'resume', label: '继续探索卧室', variant: 'primary', onClick: () => spatialUI.closeMenu() },
         { id: 'back', label: '无缝返回主展厅（不退出 VR）', onClick: () => { spatialUI.closeMenu(); leaving = true; onReturn?.({ fromChapter: 'bedroom', justRestored: false }); } },
@@ -494,7 +494,7 @@ export async function start() {
       ? '抽屉正缓缓拉开…'
       : '窗边的向日葵已归位，记忆信物已归档！';
     spatialUI.setMission({
-      title: '子项目 I · 《阿尔勒的卧室》VR',
+      title: '《阿尔勒的卧室》VR',
       mission: m,
       sub: pocketText ? `随身携带：${pocketText}` : '左摇杆行走 · 右摇杆转向 · 扳机或伸手交互',
       hint: 'Y / B 键打开 VR 菜单'
@@ -699,7 +699,7 @@ export async function start() {
     const prefs = xr.getPrefs();
     spatialUI.setMenuConfig({
       title: '《阿尔勒的卧室》· VR 菜单',
-      subtitle: '独立子项目 I · 扳机选择',
+      subtitle: '第一幅记忆画作 · 扳机选择',
       items: [
         { id: 'resume', label: '继续探索卧室', variant: 'primary', onClick: () => spatialUI.closeMenu() },
         { id: 'back', label: '返回第404号档案馆主展厅', onClick: () => returnToGallery(false) },
@@ -788,7 +788,7 @@ export async function start() {
           play(true);
         } else {
           spatialUI.setTransition(1, '#f0c654', '#23354a');
-          spatialUI.setLoadingBanner({ visible: true, stage: '子项目 I', title: '《阿尔勒的卧室》', subtitle: '正在加载 3D 高斯扫描，请稍候…' });
+          spatialUI.setLoadingBanner({ visible: true, stage: '第一阶段 · 童年与青年', title: '《阿尔勒的卧室》', subtitle: '正在加载记忆场景，请稍候…' });
         }
         attachBouquetForMode();
         rebuildVRMenu();

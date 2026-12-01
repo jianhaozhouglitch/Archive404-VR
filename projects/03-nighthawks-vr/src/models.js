@@ -134,11 +134,23 @@ export function makePot() {
 export function makeRing() {
   const g = new T.Group();
   g.name = 'Silver keepsake';
-  torus(g,silver,.0125,.0022,0,.0025,0);
-  oval(g,silver,[.000,.0045,.012],[.0055,.0035,.005]);
-  const stone=piece(g,new T.OctahedronGeometry(.0046),mat(0x72b6a5,.13,.26),0,.007,.012);
-  stone.scale.set(1.04,.7,1.02);
-  for(const x of [-.004,.004]) oval(g,silver,[x,.006,.012],[.001,.0018,.001]);
+  // 放大至 2.6×（外径约 7.7 cm），确保在深夜吧台光照与 VR 视距下清晰醒目且底面稳贴吧台 y=0
+  const s = 2.6;
+  const ringSilver = mat(0xf4eee2, 0.16, 0.42, {
+    emissive: 0x454036,
+    emissiveIntensity: 0.42
+  });
+  const ringStone = mat(0x88d4c2, 0.12, 0.18, {
+    emissive: 0x2e6f60,
+    emissiveIntensity: 0.48
+  });
+  torus(g, ringSilver, 0.0125 * s, 0.0022 * s, 0, 0.0025 * s, 0);
+  oval(g, ringSilver, [0, 0.0045 * s, 0.012 * s], [0.0055 * s, 0.0035 * s, 0.005 * s]);
+  const stone = piece(g, new T.OctahedronGeometry(0.0046 * s), ringStone, 0, 0.007 * s, 0.012 * s);
+  stone.scale.set(1.04, 0.7, 1.02);
+  for (const x of [-0.004 * s, 0.004 * s]) {
+    oval(g, ringSilver, [x, 0.006 * s, 0.012 * s], [0.001 * s, 0.0018 * s, 0.001 * s]);
+  }
   return bake(g);
 }
 

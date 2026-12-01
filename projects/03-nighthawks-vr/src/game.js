@@ -96,7 +96,7 @@ export async function mountInVRHost({
   keyLight.position.set(-3, 7, 4);
   subScene.add(keyLight);
 
-  onProgress?.('正在从独立子项目 III 加载《夜游者》街角 3DGS 与吧台女士…');
+  onProgress?.('正在加载《夜游者》深夜街角 3DGS 与吧台女士…');
   const spark = new SparkRenderer(createCrispSparkOptions(renderer, 'indoor'));
   subScene.add(spark);
 
@@ -197,7 +197,7 @@ export async function mountInVRHost({
       sub = left ? '已握住左手 · 请再轻握她的右手' : right ? '已握住右手 · 请再轻握她的左手' : '伸出双手轻触她的掌心，或分别用射线点选';
     }
     spatialUI.setMission({
-      title: '子项目 III · 《夜游者》VR',
+      title: '《夜游者》VR',
       mission: instructions[step] || '',
       sub,
       hint: 'Y / B 键打开 VR 菜单'
@@ -374,7 +374,7 @@ export async function mountInVRHost({
     company: spot('company', woman, [0, 1.44, 0], '陪她一会儿', 0.52, 2.8),
     left: spot('left', hands.left, [0, 0, 0], '握住她的左手', 0.22, 2.4),
     right: spot('right', hands.right, [0, 0, 0], '握住她的右手', 0.22, 2.4),
-    ring: spot('ring', ring, [0, 0.02, 0], '收起素圈银戒指', 0.22, 2.5)
+    ring: spot('ring', ring, [0, 0.032, 0], '收起素圈银戒指', 0.26, 2.5)
   };
 
   let focus = null;
@@ -458,7 +458,7 @@ export async function mountInVRHost({
     const prefs = xr.getPrefs();
     spatialUI.setMenuConfig({
       title: '《夜游者》· VR 菜单',
-      subtitle: '独立子项目 III · 无缝热挂载中',
+      subtitle: '第三幅记忆画作 · 扳机选择',
       items: [
         { id: 'resume', label: '继续酒馆体验', variant: 'primary', onClick: () => spatialUI.closeMenu() },
         { id: 'back', label: '无缝返回主展厅（不退出 VR）', onClick: () => { spatialUI.closeMenu(); leaving = true; onReturn?.({ fromChapter: 'nighthawks', justRestored: false }); } },
@@ -710,7 +710,7 @@ export async function startGame() {
       sub = left ? '已握住左手 · 请再轻握她的右手' : right ? '已握住右手 · 请再轻握她的左手' : '伸出双手轻触她的掌心，或分别用射线点选';
     }
     spatialUI.setMission({
-      title: '子项目 III · 《夜游者》VR',
+      title: '《夜游者》VR',
       mission: instructions[step] || '',
       sub,
       hint: 'Y / B 键打开 VR 菜单'
@@ -997,7 +997,7 @@ export async function startGame() {
     const prefs = xr.getPrefs();
     spatialUI.setMenuConfig({
       title: '《夜游者》· VR 菜单',
-      subtitle: '独立子项目 III · 扳机选择',
+      subtitle: '第三幅记忆画作 · 扳机选择',
       items: [
         { id: 'resume', label: '继续酒馆体验', variant: 'primary', onClick: () => spatialUI.closeMenu() },
         { id: 'back', label: '返回第404号档案馆主展厅', onClick: () => returnToGallery(false) },
@@ -1086,7 +1086,7 @@ export async function startGame() {
         if (sceneReady) play(true);
         else {
           spatialUI.setTransition(1, '#e8a855', '#173832');
-          spatialUI.setLoadingBanner({ visible: true, stage: '子项目 III', title: '《夜游者》', subtitle: '正在加载深夜街角 3DGS，请稍候…' });
+          spatialUI.setLoadingBanner({ visible: true, stage: '第三阶段 · 孤独晚年', title: '《夜游者》', subtitle: '正在加载深夜街角，请稍候…' });
         }
         attachPotForMode();
         rebuildVRMenu();
@@ -1190,7 +1190,7 @@ export async function startGame() {
     company: spot('company', woman, [0, 1.44, 0], '陪她一会儿', 0.52, 2.8),
     left: spot('left', hands.left, [0, 0, 0], '握住她的左手', 0.22, 2.4),
     right: spot('right', hands.right, [0, 0, 0], '握住她的右手', 0.22, 2.4),
-    ring: spot('ring', ring, [0, 0.02, 0], '收起素圈银戒指', 0.22, 2.5)
+    ring: spot('ring', ring, [0, 0.032, 0], '收起素圈银戒指', 0.26, 2.5)
   };
   sceneReady = true;
 

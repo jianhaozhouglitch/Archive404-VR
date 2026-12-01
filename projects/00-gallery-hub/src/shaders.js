@@ -439,6 +439,10 @@ export function createPaintSwirlSystem(scene) {
     hide() {
       points.visible = false;
       mat.opacity = 0;
+      mat.size = 0.24;
+    },
+    isVisible() {
+      return points.visible;
     }
   };
 }

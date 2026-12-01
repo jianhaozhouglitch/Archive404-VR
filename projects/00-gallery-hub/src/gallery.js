@@ -89,7 +89,6 @@ export async function startGallery() {
   const paintSwirl = createPaintSwirlSystem(galleryScene);
   const audio = new GalleryAudio();
   audio.setMuted(Boolean(state.muted), false);
-  audio.preloadVoices();
   bindButtonClicks(audio);
 
   const spatialUI = createSpatialVRUI({ scene: activeScene, theme: 'light' });
@@ -220,7 +219,7 @@ export async function startGallery() {
     for (const ch of CHAPTERS) {
       const baseUrl = resolveChapterOrigin(ch.id, config);
       const parsed = new URL(baseUrl);
-      const tag = staticMode ? '在线子项目' : `:${parsed.port}`;
+      const tag = staticMode ? '在线场景' : `:${parsed.port}`;
       const badge = document.createElement('a');
       const unlocked = isChapterUnlocked(state, ch.id);
       badge.className = 'sp-badge checking';
@@ -385,12 +384,12 @@ export async function startGallery() {
       const restored = Boolean(state.restored[chapterId]);
       btn.classList.toggle('locked', !unlocked);
       btn.textContent = unlocked
-        ? `子项目 ${ch.roman} · 《${ch.title}》（当前可进入）`
+        ? `${ch.roman} · 《${ch.title}》（当前可进入）`
         : allRestored
-        ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
+        ? `🔒 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
         : restored
-        ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（已修复锁定）`
-        : `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
+        ? `🔒 ${ch.roman} · 《${ch.title}》（已修复锁定）`
+        : `🔒 ${ch.roman} · 《${ch.title}》（未解锁）`;
     }
 
     syncSpatialMission();
@@ -402,8 +401,8 @@ export async function startGallery() {
       const ch = CHAPTER_MAP[fromChapter];
       if (el('coverRole')) el('coverRole').hidden = true;
       el('coverLead').textContent = justRestored
-        ? `你已从独立子项目《${ch.title}》返回第404号档案馆，记忆信物「${ch.relicName}」已同步归档。`
-        : `已从独立子项目《${ch.title}》返回第404号档案馆。`;
+        ? `你已从《${ch.title}》返回第404号档案馆，记忆信物「${ch.relicName}」已同步归档。`
+        : `已从《${ch.title}》返回第404号档案馆。`;
       el('enterBtn').textContent = '回到记忆画廊（桌面）';
       el('statusLine').textContent = `当前修复进度：${count} / 3`;
     } else {
@@ -631,7 +630,9 @@ export async function startGallery() {
     spatialUI.setDialogue({ visible: false });
     spatialUI.setMissionVisible(false);
 
-    // 淡出暖木展厅背景钢琴声，切换至全黑「修复完成」场景并播放语音提示
+    // 淡出暖木展厅背景钢琴声，静默切换至全黑「修复完成」场景（保留原画面不变，不播放提示音）
+    paintSwirl.hide();
+    audio.stopVoice();
     audio.setAmbientSilence(true);
 
     ending.scene.add(playerRig);
@@ -672,8 +673,6 @@ export async function startGallery() {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', '#000000');
 
-    // 播放语音提示：「修复流程完毕，神经链接断开」
-    audio.playRepairCompleteVoice();
     rebuildVRMenu();
   }
 
@@ -681,6 +680,7 @@ export async function startGallery() {
     const ch = CHAPTER_MAP[chapterId];
     if (!ch) return;
     mode = 'loadingChapter';
+    paintSwirl.hide();
     spatialUI.closeMenu();
     spatialUI.setFocus({});
     spatialUI.setDialogue({ visible: false });
@@ -689,9 +689,9 @@ export async function startGallery() {
     spatialUI.setTransition(1, fadeColorA, fadeColorB);
     spatialUI.setLoadingBanner({
       visible: true,
-      stage: `${ch.stageLabel} · 独立子项目无缝载入`,
+      stage: ch.stageLabel,
       title: `《${ch.title}》`,
-      subtitle: '正在从独立子项目加载 3D 高斯场景，请保持佩戴头显…'
+      subtitle: '正在载入记忆画作场景，请保持佩戴头显…'
     });
 
     // 暂停主展厅背景音
@@ -724,7 +724,7 @@ export async function startGallery() {
         onProgress: msg => {
           spatialUI.setLoadingBanner({
             visible: true,
-            stage: `${ch.stageLabel} · 独立子项目`,
+            stage: ch.stageLabel,
             title: `《${ch.title}》`,
             subtitle: msg
           });
@@ -767,7 +767,8 @@ export async function startGallery() {
       mountedChapter = null;
     }
 
-    // 恢复主展厅渲染器设置、场景、玩家 Rig 与空间 UI
+    // 恢复主展厅渲染器设置、场景、玩家 Rig 与空间 UI（同时隐藏入画彩云粒子，避免残留在展厅中）
+    paintSwirl.hide();
     renderer.shadowMap.enabled = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
@@ -790,6 +791,8 @@ export async function startGallery() {
 
     // 刷新画作牌匾与修复动画（如果是刚通关返回，从 0 渐变到 1 让玩家在 VR 里亲眼见证噪点化开！）
     for (const p of env.paintings) {
+      p.touchVisual = 0;
+      p.shaderMat.uniforms.uTouch.value = 0;
       if (restoredNow && p.chapter.id === chapterId) {
         p.restoreVisual = 0;
         p.shaderMat.uniforms.uRestore.value = 0;
@@ -870,11 +873,11 @@ export async function startGallery() {
     wash.style.background = `radial-gradient(circle at 50% 50%, ${c0}cc 0%, ${c1}f4 68%, #0d1419 100%)`;
     wash.classList.remove('active');
 
-    el('portalStage').textContent = `${ch.stageLabel} · 独立子项目`;
+    el('portalStage').textContent = ch.stageLabel;
     el('portalName').textContent = `《${ch.title}》`;
     el('portalSub').textContent = jumpWasInVR
-      ? '正在 VR 内无缝载入独立画作子项目…'
-      : '手掌贴合噪点化开，正在跃迁至独立画作子项目…';
+      ? '正在 VR 内无缝进入记忆画作…'
+      : '手掌贴合噪点化开，正在进入记忆画作…';
     el('portalTitle').classList.remove('active');
 
     const palm = el('palmRing');
@@ -1197,7 +1200,8 @@ export async function startGallery() {
     spatialUI.setLoadingBanner({ visible: false });
     spatialUI.setMissionVisible(true);
 
-    // 彻底重置展厅所有 3D 视觉状态：暖木 → 冷白、画作恢复噪点、展台降回地下、信物与肖像隐去
+    // 彻底重置展厅所有 3D 视觉状态：暖木 → 冷白、隐藏彩云、画作恢复噪点、展台降回地下、信物与肖像隐去
+    paintSwirl.hide();
     warmth = 0;
     pedestalRise = 0;
     portraitReveal = 0;
@@ -1296,12 +1300,12 @@ export async function startGallery() {
       const restored = Boolean(state.restored[ch.id]);
       if (!unlocked) {
         return isAllRestored(state)
-          ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
+          ? `🔒 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
           : restored
-          ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（已修复锁定）`
-          : `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
+          ? `🔒 ${ch.roman} · 《${ch.title}》（已修复锁定）`
+          : `🔒 ${ch.roman} · 《${ch.title}》（未解锁）`;
       }
-      return `进入子项目 ${ch.roman} · 《${ch.title}》`;
+      return `进入 ${ch.roman} · 《${ch.title}》`;
     };
     spatialUI.setMenuConfig({
       title: '第404号档案馆 · VR 主控菜单',
@@ -1423,7 +1427,7 @@ export async function startGallery() {
           el('cover').classList.remove('fading-out');
         }
         rebuildVRMenu();
-        showToast('已进入全程不断开 VR 模式 · 贴掌入画将无缝加载各独立子项目', 4.5);
+        showToast('已进入全程不断开 VR 模式 · 贴掌入画将无缝进入各幅记忆画作', 4.5);
       } else {
         // 如果在子项目内手动退出了 VR，安全回到主展厅桌面态
         if (mountedChapter) {
@@ -1465,7 +1469,7 @@ export async function startGallery() {
         el('enterBtn').classList.remove('primary');
         el('enterBtn').classList.add('ghost');
       }
-      el('xrNote').textContent = '✓ 已检测到 Meta Quest / WebXR：进入一次 VR 后，跳转全部 3 幅画作子项目与返回主展厅全程不断开 VR！';
+      el('xrNote').textContent = '✓ 已检测到 Meta Quest / WebXR：进入一次 VR 后，跳转全部 3 幅记忆画作与返回主展厅全程不断开 VR！';
     } else {
       el('xrNote').textContent = '桌面浏览模式（在 Meta Quest 浏览器打开即可一键进入全程无缝 VR；桌面按 V 可预览 3D VR HUD）。';
     }
@@ -1538,6 +1542,7 @@ export async function startGallery() {
 
   function enterPlayMode(fromXR = false, { keepCoverForFade = false } = {}) {
     const wasPaused = mode === 'pause';
+    paintSwirl.hide();
     audio.unlock();
     if (wasPaused) audio.playPause(false);
     mode = 'play';
@@ -1777,7 +1782,7 @@ export async function startGallery() {
       return;
     }
 
-    // 分支 0.5：全黑结束场景（显示「修复完成」+ 播放「修复流程完毕，神经链接断开」语音）
+    // 分支 0.5：全黑结束场景（静默显示「修复完成」与「致爱，于遗忘的尽头」，不播放提示音）
     if (mode === 'ending') {
       const xrRay = xr.update(dt, timeSec);
       if (xr.isPresenting()) {
@@ -1812,6 +1817,9 @@ export async function startGallery() {
     }
 
     // 分支 C：主展厅（纯白画廊 → 暖木美术馆）
+    if (mode !== 'portal' && paintSwirl.isVisible()) {
+      paintSwirl.hide();
+    }
     if (xrProximityLock > 0) xrProximityLock -= dt;
 
     for (const p of env.paintings) {
@@ -1938,8 +1946,9 @@ export async function startGallery() {
       if (p >= 1) {
         const chapterId = portalState.chapter.id;
         portalState = null;
+        paintSwirl.hide();
         if (jumpWasInVR && xr.isPresenting()) {
-          // ★ 不退出 VR！直接在活跃 XRSession 内热加载该独立子项目！
+          // ★ 不退出 VR！直接在活跃 XRSession 内热加载该记忆画作场景！
           mountChapterInActiveVR(chapterId);
           return;
         }

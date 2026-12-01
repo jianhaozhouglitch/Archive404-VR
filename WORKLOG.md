@@ -147,6 +147,12 @@
 - **暖木展厅第二个信物修复**：在 [architecture.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/architecture.js) 保留第一件「黄铜旧钥匙」与第三件「素圈银戒指」不变，将第二个展槽模型替换为双面高清复古 3D **`Phillies 咖啡票`**（`createRelicCoffeeTicket`）并统一各处信物名称显示。
 - **全黑「修复完成」场景新增副标题**：在 VR 端 [ending.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/ending.js) 与桌面端 [index.html](file:///e:/Archieve404VR/projects/00-gallery-hub/index.html) / [style.css](file:///e:/Archieve404VR/projects/00-gallery-hub/src/style.css) 的全黑「修复完成」下方增添暖金色衬线副标题 **`致爱，于遗忘的尽头`**。
 
+#### 12. 白色展厅彩云残留修复、去除「独立子项目」文案、《夜游者》戒指放大与取消结局提示音（2026-12-01 18:56）
+- **修复白色展厅彩云残留 Bug**：定位原因为 VR 入画跳转结束后进入热挂载画作时未隐藏 `paintSwirl` 粒子系统，返回白色展厅时 260 颗大尺寸油画笔触彩云仍冻结悬浮在画前。现已在 [shaders.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/shaders.js) 为 `paintSwirl` 增加 `isVisible()` 并在 `hide()` 同步重置粒子尺寸；在 [gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js) 的跳转收尾、章节热挂载、返回展厅、原地重置、进入游玩/结局与主循环非 `portal` 状态守卫中全路径隐藏彩云并复位画作触碰态，根除残留。
+- **全面删除场景跳转与界面中的「独立子项目」描述**：统一清理主展厅、入口页及三幅画作场景（[gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js)、[room.js](file:///e:/Archieve404VR/projects/01-bedroom-vr/src/room.js)、[02-golconda-vr/src/game.js](file:///e:/Archieve404VR/projects/02-golconda-vr/src/game.js)、[03-nighthawks-vr/src/game.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/game.js) 及各 `index.html`）跳转加载条、VR 空间 HUD、菜单副标题与标题栏中的“独立子项目 / 子项目”技术术语，统一改为沉浸式“记忆画作”剧情表述。
+- **放大《夜游者》银戒指建模**：在 [03-nighthawks-vr/src/models.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/models.js) 的 `makeRing()` 中将戒指按 `2.6×` 等比放大（外径约 `7.64 cm × 8.24 cm`、高 `2.55 cm`，底面 `min.y = 0.0011 m` 紧贴吧台不穿模、不与咖啡杯碟重叠），同时优化银质与宝石自发光质感并同步微调 [03-nighthawks-vr/src/game.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/game.js) 的拾取判定中心与半径，使戒指在深夜酒馆与 VR 中清晰易见、易拾取。
+- **去掉全黑结局场景提示音**：移除 [gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js) 启动时的结局语音预加载及 `enterEndingBlackScene()` 中的 `playRepairCompleteVoice()` / 断联提示音调用，切入结局时静默淡出背景音乐，同时完整保留原有全黑画面（「修复完成」+「致爱，于遗忘的尽头」+ 延迟显现的「重新开始修复」按钮）。
+
 ---
 
 ## 三、关键里程碑与提交记录汇总
@@ -163,7 +169,8 @@
 | 2026-12-01 17:02 | `6d44a21` | 将 VR 3D 空间 HUD 与 4 子项目桌面 HUD 提示器统一移至视角左下角并精确面向眼部 | 10 个文件（+184 / -119 行） |
 | 2026-12-01 17:21 | `534a487` | 在 VR 主控菜单新增「重置记忆进度（无需刷新）」原地重置功能，暖木展厅无需刷新即可重玩 | 7 个文件（+158 / -12 行） |
 | 2026-12-01 17:52 | `4493de5` | 暖木展厅换装动态妻子肖像《微风中的蓝纱》、添加可点击揭晓真相文字、锁定三画防误触及全黑「修复完成」语音尾声 | 15 个文件（+915 / -87 行） |
-| 2026-12-01 18:29 | `HEAD` | 已通关画作即时锁定、《戈尔康达》模糊→清晰八音盒与人物粒子消散、暖木展厅咖啡票信物修复及尾声副标题 | 17 个文件 |
+| 2026-12-01 18:29 | `b6ba378` | 已通关画作即时锁定、《戈尔康达》模糊→清晰八音盒与人物粒子消散、暖木展厅咖啡票信物修复及尾声副标题 | 17 个文件（+765 / -95 行） |
+| 2026-12-01 18:56 | `HEAD` | 修复白色展厅彩云残留 Bug、清除各场景「独立子项目」文案、放大《夜游者》戒指建模并取消黑屏结局提示音 | 12 个文件 |
 
 ---
 
