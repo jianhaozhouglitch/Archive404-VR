@@ -14,6 +14,7 @@ import { ArchiveSFX, bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { NATURAL_VERTICAL_FOV, createCrispSparkOptions, installQualityController } from '../vendor/vr-kit/splatQuality.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
 import { createXRRig } from '../vendor/vr-kit/xrRig.js';
+import { createBowlerFlock, flockHeading } from './bowlerFlock.js';
 
 const $ = id => document.getElementById(id);
 const clamp = T.MathUtils.clamp;
@@ -48,7 +49,7 @@ function makeTicket() {
 }
 
 /**
- * 浮空礼帽绅士被扳机/点击后向四周散开的 3D 粒子消散系统
+ * 浮空礼帽绅士被扳机或点击选中时，同步生成消散碎粒和鸟群。
  */
 function createBowlerParticleSystem(scene) {
   const spriteCanvas = document.createElement('canvas');
@@ -65,6 +66,7 @@ function createBowlerParticleSystem(scene) {
   const spriteTex = new T.CanvasTexture(spriteCanvas);
   spriteTex.colorSpace = T.SRGBColorSpace;
 
+  const flock = createBowlerFlock(scene);
   const bursts = [];
   const cDarkCoat = new T.Color('#232a33');
   const cSlate = new T.Color('#4c5d70');
@@ -86,6 +88,7 @@ function createBowlerParticleSystem(scene) {
     const cx = figure.position.x;
     const cy = figure.position.y + 0.96;
     const cz = figure.position.z;
+    flock.spawn(cx, cy, cz);
 
     for (let i = 0; i < count; i++) {
       // 按礼帽绅士竖向身形轮廓分布初始粒子
@@ -131,14 +134,15 @@ function createBowlerParticleSystem(scene) {
       colors[i * 3 + 1] = Math.min(1, tmpColor.g * shade);
       colors[i * 3 + 2] = Math.min(1, tmpColor.b * shade);
 
-      // 360° 全方向球形向外消散速度 + 柔和上浮微风
+      // 碎粒先从身形向外散开，并带有随鸟群飞行方向的偏移。
       const theta = Math.random() * Math.PI * 2;
       const elev = (Math.random() - 0.35) * Math.PI * 0.78;
       const speed = (isReal ? 1.8 : 1.45) + Math.random() * (isReal ? 2.8 : 2.35);
       const horiz = Math.cos(elev) * speed;
-      velocities[i * 3] = Math.cos(theta) * horiz;
-      velocities[i * 3 + 1] = Math.sin(elev) * speed + 0.42 + Math.random() * 0.55;
-      velocities[i * 3 + 2] = Math.sin(theta) * horiz;
+      const drift = 0.55 + Math.random() * 1.15;
+      velocities[i * 3] = Math.cos(theta) * horiz + flockHeading.x * drift;
+      velocities[i * 3 + 1] = Math.sin(elev) * speed + 0.42 + flockHeading.y * drift;
+      velocities[i * 3 + 2] = Math.sin(theta) * horiz + flockHeading.z * drift;
     }
 
     const geo = new T.BufferGeometry();
@@ -175,6 +179,7 @@ function createBowlerParticleSystem(scene) {
   }
 
   function update(dt) {
+    flock.update(dt);
     if (!bursts.length) return;
     const drag = Math.exp(-1.55 * dt);
     for (let bIdx = bursts.length - 1; bIdx >= 0; bIdx--) {
@@ -207,6 +212,7 @@ function createBowlerParticleSystem(scene) {
   }
 
   function dispose() {
+    flock.dispose();
     for (const b of bursts) {
       scene.remove(b.points);
       b.geo.dispose();
