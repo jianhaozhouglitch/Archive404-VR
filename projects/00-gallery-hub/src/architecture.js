@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHAPTERS } from '../vendor/vr-kit/archiveState.js';
+import { CHAPTERS, isChapterUnlocked, getChapterPrerequisite } from '../vendor/vr-kit/archiveState.js';
 import {
   createPaintingShaderMaterial,
   createPortraitRevealMaterial,
@@ -123,12 +123,12 @@ function createPlaqueCanvas(chapter, restored) {
   return { canvas, ctx, tex };
 }
 
-export function drawPlaque(ctx, chapter, restored, warmth = 0) {
+export function drawPlaque(ctx, chapter, restored, warmth = 0, unlocked = true, prereq = null) {
   const w = 512, h = 360;
   const bg = warmth > 0.5 ? '#f5ebd8' : '#f8fafc';
-  const border = warmth > 0.5 ? '#c6a575' : '#cfd7e0';
-  const titleColor = warmth > 0.5 ? '#2f2419' : '#1b242c';
-  const mutedColor = warmth > 0.5 ? '#755e44' : '#5e6d7a';
+  const border = warmth > 0.5 ? '#c6a575' : unlocked ? '#b8c6d4' : '#d6dde4';
+  const titleColor = warmth > 0.5 ? '#2f2419' : unlocked ? '#1b242c' : '#6b7885';
+  const mutedColor = warmth > 0.5 ? '#755e44' : unlocked ? '#5e6d7a' : '#8a96a3';
 
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
@@ -142,7 +142,7 @@ export function drawPlaque(ctx, chapter, restored, warmth = 0) {
   ctx.fillText(`ARCHIVE 404 · ${chapter.roman}`, 38, 60);
 
   // 细分割线
-  ctx.fillStyle = restored ? '#c79744' : '#9aaab8';
+  ctx.fillStyle = restored ? '#c79744' : unlocked ? '#3d6385' : '#b4bec8';
   ctx.fillRect(38, 78, 92, 3);
 
   // 画名
@@ -157,14 +157,26 @@ export function drawPlaque(ctx, chapter, restored, warmth = 0) {
   ctx.fillText(chapter.stageLabel, 38, 234);
 
   // 状态胶囊
-  ctx.fillStyle = restored ? 'rgba(199, 151, 68, 0.16)' : 'rgba(92, 114, 134, 0.13)';
-  ctx.fillRect(38, 268, 434, 52);
-  ctx.fillStyle = restored ? '#9a6d22' : '#4a5a68';
-  ctx.font = '600 23px "Microsoft YaHei", sans-serif';
-  const statusText = restored
-    ? `已修复 · 信物：${chapter.relicName}`
-    : (chapter.ready ? '噪点侵蚀中 · 贴近伸手入画修复' : '记忆扇区待接入 · 贴近进入归档');
-  ctx.fillText(statusText, 56, 302);
+  if (restored) {
+    ctx.fillStyle = 'rgba(199, 151, 68, 0.18)';
+    ctx.fillRect(38, 268, 434, 52);
+    ctx.fillStyle = '#9a6d22';
+    ctx.font = '600 22px "Microsoft YaHei", sans-serif';
+    ctx.fillText(`✓ 已修复 · 信物：${chapter.relicName}`, 54, 302);
+  } else if (!unlocked) {
+    ctx.fillStyle = 'rgba(120, 134, 148, 0.14)';
+    ctx.fillRect(38, 268, 434, 52);
+    ctx.fillStyle = '#6f7d8b';
+    ctx.font = '600 21px "Microsoft YaHei", sans-serif';
+    const reqName = prereq?.title ? `《${prereq.title}》` : '上一幅画作';
+    ctx.fillText(`🔒 未解锁 · 请先修复${reqName}`, 52, 302);
+  } else {
+    ctx.fillStyle = 'rgba(61, 99, 133, 0.15)';
+    ctx.fillRect(38, 268, 434, 52);
+    ctx.fillStyle = '#254a6b';
+    ctx.font = '700 22px "Microsoft YaHei", sans-serif';
+    ctx.fillText('● 当前可修复 · 点击 / 贴掌入画', 54, 302);
+  }
 }
 
 function createInscriptionTexture() {
@@ -844,16 +856,31 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
     dustPoints.rotation.y = time * 0.015;
 
     for (const p of paintings) {
+      const restored = Boolean(state?.restored?.[p.chapter.id]);
+      const unlocked = state ? isChapterUnlocked(state, p.chapter.id) : true;
       p.shaderMat.uniforms.uWarmth.value = t;
       p.spot.color.copy(cSpotCold).lerp(cSpotWarm, Math.max(t, p.restoreVisual * 0.65));
-      p.spot.intensity = THREE.MathUtils.lerp(3.2, 4.4, Math.max(t, p.restoreVisual * 0.5));
+      if (!unlocked && !restored) {
+        p.spot.intensity = 1.25;
+      } else if (!restored) {
+        p.spot.intensity = 3.85 + 0.28 * Math.sin(time * 2.2);
+      } else {
+        p.spot.intensity = THREE.MathUtils.lerp(3.4, 4.4, Math.max(t, p.restoreVisual * 0.5));
+      }
     }
 
     const isWarmPlaque = t > 0.5;
     if (isWarmPlaque !== lastPlaqueWarm && state) {
       lastPlaqueWarm = isWarmPlaque;
       for (const p of paintings) {
-        drawPlaque(p.plaqueData.ctx, p.chapter, Boolean(state.restored[p.chapter.id]), t);
+        drawPlaque(
+          p.plaqueData.ctx,
+          p.chapter,
+          Boolean(state.restored[p.chapter.id]),
+          t,
+          isChapterUnlocked(state, p.chapter.id),
+          getChapterPrerequisite(p.chapter.id)
+        );
         p.plaqueData.tex.needsUpdate = true;
       }
     }

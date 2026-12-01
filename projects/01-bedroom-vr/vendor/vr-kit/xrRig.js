@@ -572,7 +572,7 @@ export function createXRRig({
     const c = controllers[primaryHandIndex];
     if (!c || !c.connected || spatialUI?.isMenuOpen()) return;
     if (locked && hitDistance !== null) {
-      c.rayLine.scale.z = Math.max(0.2, Math.min(4.8, hitDistance));
+      c.rayLine.scale.z = Math.max(0.2, Math.min(7.5, hitDistance));
       c.rayMat.color.setHex(0xffdf96);
       c.hitDot.visible = true;
       c.hitDot.position.set(0, 0, -c.rayLine.scale.z);

@@ -722,6 +722,8 @@ body.warm .modal,
 .mini-btn:hover { border-color: var(--accent); background: #fff; }
 .mini-btn.accent { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .mini-btn.danger { color: #9c3832; border-color: rgba(156, 56, 50, 0.32); }
+.mini-btn.locked { opacity: 0.58; color: var(--ink-muted); cursor: not-allowed; }
+.mini-btn.locked:hover { border-color: var(--card-border); background: rgba(255, 255, 255, 0.66); }
 
 .controls-mini {
   margin: 1.2rem 0 0;

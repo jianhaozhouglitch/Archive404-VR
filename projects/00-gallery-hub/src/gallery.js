@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import {
   CHAPTERS,
   CHAPTER_MAP,
+  getChapterPrerequisite,
+  isChapterUnlocked,
+  getNextPlayableChapter,
+  getChapterLockReason,
   loadProjectConfig,
   bootstrapArchiveContext,
   loadState,
@@ -92,18 +96,27 @@ export async function startGallery() {
   }
 
   // 初始化各画作修复视觉态
-  for (const p of env.paintings) {
-    const isRestored = Boolean(state.restored[p.chapter.id]);
-    p.restoreVisual = isRestored && p.chapter.id !== justRestored ? 1 : 0;
-    p.shaderMat.uniforms.uRestore.value = p.restoreVisual;
-    drawPlaque(p.plaqueData.ctx, p.chapter, isRestored, 0);
-    p.plaqueData.tex.needsUpdate = true;
+  function refreshAllPlaques() {
+    for (const p of env.paintings) {
+      const isRestored = Boolean(state.restored[p.chapter.id]);
+      const unlocked = isChapterUnlocked(state, p.chapter.id);
+      const prereq = getChapterPrerequisite(p.chapter.id);
+      drawPlaque(p.plaqueData.ctx, p.chapter, isRestored, warmth, unlocked, prereq);
+      p.plaqueData.tex.needsUpdate = true;
+    }
   }
 
   let warmth = isAllRestored(state) && !justRestored ? 1 : 0;
   let pedestalRise = isAllRestored(state) && !justRestored ? 1 : 0;
   let portraitReveal = state.epilogueCompleted ? 1 : 0;
   let inscriptionFade = state.epilogueCompleted ? 1 : 0;
+
+  for (const p of env.paintings) {
+    const isRestored = Boolean(state.restored[p.chapter.id]);
+    p.restoreVisual = isRestored && p.chapter.id !== justRestored ? 1 : 0;
+    p.shaderMat.uniforms.uRestore.value = p.restoreVisual;
+  }
+  refreshAllPlaques();
 
   for (const slot of env.slots) {
     const placed = Boolean(state.placedRelics[slot.id]);
@@ -201,9 +214,17 @@ export async function startGallery() {
       const parsed = new URL(baseUrl);
       const tag = staticMode ? '在线子项目' : `:${parsed.port}`;
       const badge = document.createElement('a');
+      const unlocked = isChapterUnlocked(state, ch.id);
       badge.className = 'sp-badge checking';
-      badge.href = buildChapterJumpUrl(ch.id, state, { vr: false, autoplay: true, config });
+      badge.href = unlocked ? buildChapterJumpUrl(ch.id, state, { vr: false, autoplay: true, config }) : '#';
       badge.textContent = `${ch.roman} · ${ch.title} (${tag}) 检测中…`;
+      if (!unlocked) {
+        badge.addEventListener('click', ev => {
+          ev.preventDefault();
+          audio.playLocked();
+          el('statusLine').textContent = getChapterLockReason(state, ch.id);
+        });
+      }
       bar.appendChild(badge);
 
       const probeUrl = staticMode
@@ -214,7 +235,9 @@ export async function startGallery() {
         .then(r => (r.ok ? r.json() : Promise.reject()))
         .then(() => {
           badge.className = 'sp-badge online';
-          badge.textContent = `● ${ch.roman} · ${ch.title} (${staticMode ? '点击直达' : `:${parsed.port} 在线`})`;
+          badge.textContent = unlocked
+            ? `● ${ch.roman} · ${ch.title} (${staticMode ? '已解锁' : `:${parsed.port} 在线`})`
+            : `🔒 ${ch.roman} · ${ch.title} (需按顺序解锁)`;
         })
         .catch(() => {
           badge.className = 'sp-badge offline';
@@ -237,6 +260,12 @@ export async function startGallery() {
     el('pauseMuteBtn').textContent = label;
   }
 
+  function notifyChapterLocked(chapterId) {
+    audio.playLocked();
+    xr.pulseHaptics('both', 0.22, 42);
+    showToast(getChapterLockReason(state, chapterId), 3.8);
+  }
+
   function syncSpatialMission() {
     const count = getRestoredCount(state);
     const allRestored = isAllRestored(state);
@@ -255,16 +284,23 @@ export async function startGallery() {
       title = '尾声 · 温暖木质美术馆';
       mission = `走近中央木质展台，伸手或按扳机放入三件记忆信物（${placedCount}/3）。`;
     } else {
-      const nextCh = CHAPTERS.find(c => !state.restored[c.id]);
+      const nextCh = getNextPlayableChapter(state);
       mission = nextCh
-        ? `走近《${nextCh.title}》伸手贴掌或激光扳机入画（VR 内无缝进入子项目）。`
+        ? `请按顺序修复：走近或指向《${nextCh.title}》，伸手贴掌或扣动扳机进入。`
         : '继续探索记忆画廊。';
     }
 
     const sub = CHAPTERS.map(c => {
       const placed = state.placedRelics[c.relicId];
       const collected = state.restored[c.id];
-      return placed ? `✓${c.relicName}` : collected ? `◆${c.relicName}` : `○${c.title}`;
+      const unlocked = isChapterUnlocked(state, c.id);
+      return placed
+        ? `✓${c.relicName}`
+        : collected
+        ? `◆${c.relicName}`
+        : unlocked
+        ? `▶${c.title}`
+        : `🔒${c.title}`;
     }).join('  ·  ');
 
     spatialUI.setMission({
@@ -292,9 +328,9 @@ export async function startGallery() {
       el('missionText').textContent = `走近中央升起的木质展台，将收集到的三件记忆信物依次放入凹槽（${placedCount}/3）。`;
     } else {
       el('phaseTag').textContent = `冷白画廊 · 已修复 ${count}/3 幅记忆`;
-      const nextCh = CHAPTERS.find(c => !state.restored[c.id]);
+      const nextCh = getNextPlayableChapter(state);
       el('missionText').textContent = nextCh
-        ? `走近《${nextCh.title}》等画作前，伸手贴掌或按 E / 扳机入画。`
+        ? `请按顺序修复：点击或走近《${nextCh.title}》入画（${nextCh.roman}/III）。`
         : '继续探索记忆画廊。';
     }
 
@@ -304,19 +340,46 @@ export async function startGallery() {
       const span = document.createElement('span');
       const collected = Boolean(state.restored[ch.id]);
       const placed = Boolean(state.placedRelics[ch.relicId]);
+      const unlocked = isChapterUnlocked(state, ch.id);
       span.className = 'relic-pill' + (placed ? ' placed' : collected ? ' collected' : '');
       span.textContent = placed
         ? `✓ ${ch.relicName}（已归位）`
         : collected
         ? `◆ 信物：${ch.relicName}`
-        : `○ ${ch.roman} · ${ch.title}`;
+        : unlocked
+        ? `▶ ${ch.roman} · ${ch.title}（可进入）`
+        : `🔒 ${ch.roman} · ${ch.title}（未解锁）`;
       pillsEl.appendChild(span);
     }
 
     el('pauseSummary').innerHTML =
       `已修复画作：<strong>${count} / 3</strong>　·　` +
       `展台归位信物：<strong>${placedCount} / 3</strong><br>` +
-      CHAPTERS.map(c => `${c.roman}. 《${c.title}》— ${state.restored[c.id] ? '已恢复清晰' : '噪点侵蚀中'}`).join('　|　');
+      CHAPTERS.map(c => {
+        const status = state.restored[c.id]
+          ? '已恢复清晰'
+          : isChapterUnlocked(state, c.id)
+          ? '当前可进入'
+          : '未解锁';
+        return `${c.roman}. 《${c.title}》— ${status}`;
+      }).join('　|　');
+
+    const pauseBtnMap = [
+      ['jumpBedroomBtn', 'bedroom'],
+      ['jumpGolcondaBtn', 'golconda'],
+      ['jumpCafeBtn', 'nighthawks']
+    ];
+    for (const [btnId, chapterId] of pauseBtnMap) {
+      const btn = el(btnId);
+      const ch = CHAPTER_MAP[chapterId];
+      if (!btn || !ch) continue;
+      const unlocked = isChapterUnlocked(state, chapterId);
+      const restored = Boolean(state.restored[chapterId]);
+      btn.classList.toggle('locked', !unlocked);
+      btn.textContent = unlocked
+        ? `子项目 ${ch.roman} · 《${ch.title}》${restored ? '（已修复）' : '（当前可进入）'}`
+        : `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
+    }
 
     syncSpatialMission();
   }
@@ -466,6 +529,11 @@ export async function startGallery() {
         if (mode !== 'play' || xrProximityLock > 0 || !el('narrativeBox').hidden) return;
         for (const p of env.paintings) {
           if (handPos.distanceTo(p.centerWorld) < 0.58) {
+            if (!isChapterUnlocked(state, p.chapter.id)) {
+              xrProximityLock = 1.6;
+              notifyChapterLocked(p.chapter.id);
+              return;
+            }
             xrProximityLock = 2.6;
             beginPortalToChapter(p, new THREE.Vector2(0.5, 0.5));
             return;
@@ -599,14 +667,12 @@ export async function startGallery() {
 
     // 刷新画作牌匾与修复动画（如果是刚通关返回，从 0 渐变到 1 让玩家在 VR 里亲眼见证噪点化开！）
     for (const p of env.paintings) {
-      const isRestored = Boolean(state.restored[p.chapter.id]);
       if (restoredNow && p.chapter.id === chapterId) {
         p.restoreVisual = 0;
         p.shaderMat.uniforms.uRestore.value = 0;
       }
-      drawPlaque(p.plaqueData.ctx, p.chapter, isRestored, warmth);
-      p.plaqueData.tex.needsUpdate = true;
     }
+    refreshAllPlaques();
 
     mode = 'play';
     xrProximityLock = 2.0;
@@ -618,7 +684,13 @@ export async function startGallery() {
 
     if (restoredNow && ch) {
       audio.playPaintingRestored();
-      showToast(`记忆信物「${ch.relicName}」已回收 · 《${ch.title}》噪点正在褪去…`, 4.4);
+      const nextCh = getNextPlayableChapter(state);
+      showToast(
+        nextCh
+          ? `《${ch.title}》已修复！信物「${ch.relicName}」已回收，下一幅《${nextCh.title}》已解锁，请走近点击进入。`
+          : `记忆信物「${ch.relicName}」已回收 · 《${ch.title}》噪点正在褪去…`,
+        5.0
+      );
       if (isAllRestored(state) && !epilogueAwakenAnnounced) {
         epilogueAwakenAnnounced = true;
         setTimeout(() => {
@@ -632,8 +704,12 @@ export async function startGallery() {
     }
   }
 
-  // ================= 入画跳转（VR 模式无缝热挂载 / 桌面模式直跳子项目无过渡封面） =================
+  // ================= 入画跳转（严格顺序解锁 + VR 内无缝热挂载 / 桌面直跳子项目） =================
   function jumpToChapterDirectly(chapterId) {
+    if (!isChapterUnlocked(state, chapterId)) {
+      notifyChapterLocked(chapterId);
+      return;
+    }
     if (xr.isPresenting()) {
       mountChapterInActiveVR(chapterId);
       return;
@@ -648,6 +724,10 @@ export async function startGallery() {
 
   function beginPortalToChapter(paintingObj, touchUv = new THREE.Vector2(0.5, 0.5)) {
     const ch = paintingObj.chapter;
+    if (!isChapterUnlocked(state, ch.id)) {
+      notifyChapterLocked(ch.id);
+      return;
+    }
     mode = 'portal';
     jumpWasInVR = xr.isPresenting();
     keys.clear();
@@ -779,24 +859,38 @@ export async function startGallery() {
     const hits = raycaster.intersectObjects(paintingMeshes, false);
     for (const p of env.paintings) p.hoverTarget = 0;
 
-    if (hits.length > 0 && hits[0].distance <= 3.8) {
+    if (hits.length > 0 && hits[0].distance <= 8.5) {
       const hit = hits[0];
       const paintingObj = env.paintings.find(p => p.canvasMesh === hit.object);
       if (paintingObj) {
-        paintingObj.hoverTarget = 1;
         const ch = paintingObj.chapter;
+        const unlocked = isChapterUnlocked(state, ch.id);
         const restored = Boolean(state.restored[ch.id]);
-        const label = restored
-          ? `贴掌 / 扳机 · 重访子项目《${ch.title}》`
-          : `贴掌 / 扳机 · 进入子项目《${ch.title}》`;
-        activeFocus = {
-          type: 'painting',
-          painting: paintingObj,
-          uv: hit.uv ? hit.uv.clone() : new THREE.Vector2(0.5, 0.5),
-          worldPoint: hit.point.clone(),
-          distance: hit.distance,
-          label
-        };
+        if (!unlocked) {
+          const nextCh = getNextPlayableChapter(state);
+          const reqTitle = (nextCh || getChapterPrerequisite(ch.id))?.title || '上一幅画作';
+          activeFocus = {
+            type: 'lockedPainting',
+            chapter: ch,
+            painting: paintingObj,
+            worldPoint: hit.point.clone(),
+            distance: hit.distance,
+            label: `🔒 尚未解锁 · 请先修复《${reqTitle}》`
+          };
+        } else {
+          paintingObj.hoverTarget = 1;
+          const label = restored
+            ? `点击 / 贴掌 · 重访《${ch.title}》（已修复）`
+            : `点击 / 贴掌 · 进入《${ch.title}》`;
+          activeFocus = {
+            type: 'painting',
+            painting: paintingObj,
+            uv: hit.uv ? hit.uv.clone() : new THREE.Vector2(0.5, 0.5),
+            worldPoint: hit.point.clone(),
+            distance: hit.distance,
+            label
+          };
+        }
       }
     }
 
@@ -847,23 +941,29 @@ export async function startGallery() {
     }
 
     const focusKey = activeFocus
-      ? (activeFocus.type === 'painting' ? `p:${activeFocus.painting.chapter.id}` : `s:${activeFocus.slot.id}`)
+      ? activeFocus.type === 'painting'
+        ? `p:${activeFocus.painting.chapter.id}`
+        : activeFocus.type === 'lockedPainting'
+        ? `l:${activeFocus.chapter.id}`
+        : `s:${activeFocus.slot.id}`
       : null;
-    if (focusKey && focusKey !== lastFocusKey) {
+    if (focusKey && focusKey !== lastFocusKey && activeFocus.type !== 'lockedPainting') {
       audio.playFocusLock();
       xr.pulseHaptics('right', 0.16, 16);
     }
     lastFocusKey = focusKey;
 
-    cross.classList.toggle('active', Boolean(activeFocus));
+    const isUnlockedFocus = Boolean(activeFocus && activeFocus.type !== 'lockedPainting');
+    cross.classList.toggle('active', isUnlockedFocus);
     hint.hidden = !activeFocus;
 
     let guideTarget = null;
-    if (!activeFocus) {
+    if (!activeFocus || activeFocus.type === 'lockedPainting') {
       if (isAllRestored(state) && !isAllRelicsPlaced(state) && pedestalRise > 0.4) {
         guideTarget = new THREE.Vector3(0, 1.25, 0);
       } else if (!isAllRestored(state)) {
-        const nextPainting = env.paintings.find(p => !state.restored[p.chapter.id]);
+        const nextCh = getNextPlayableChapter(state);
+        const nextPainting = nextCh ? env.paintings.find(p => p.chapter.id === nextCh.id) : null;
         if (nextPainting) {
           guideTarget = nextPainting.centerWorld.clone().addScaledVector(nextPainting.normal, 0.28);
         }
@@ -873,7 +973,7 @@ export async function startGallery() {
     if (activeFocus) {
       el('interactLabel').textContent = activeFocus.label;
       guide.hidden = true;
-      xr.highlightPrimaryRay(activeFocus.distance, true);
+      xr.highlightPrimaryRay(isUnlockedFocus ? activeFocus.distance : null, isUnlockedFocus);
       spatialUI.setFocus({ label: activeFocus.label, worldPoint: activeFocus.worldPoint });
     } else {
       xr.highlightPrimaryRay(null, false);
@@ -893,32 +993,50 @@ export async function startGallery() {
   }
 
   function triggerInteract(customRay = null) {
-    if (mode !== 'play') return;
+    if (mode !== 'play') return false;
     if (!el('narrativeBox').hidden) {
       advanceNarrative();
-      return;
+      return true;
     }
     evaluateFocus(customRay);
-    if (!activeFocus) return;
+    if (!activeFocus) return false;
 
+    if (activeFocus.type === 'lockedPainting') {
+      notifyChapterLocked(activeFocus.chapter.id);
+      return true;
+    }
     if (activeFocus.type === 'painting') {
       beginPortalToChapter(activeFocus.painting, activeFocus.uv);
-    } else if (activeFocus.type === 'slot') {
-      placeRelicInSlot(activeFocus.slot);
+      return true;
     }
+    if (activeFocus.type === 'slot') {
+      placeRelicInSlot(activeFocus.slot);
+      return true;
+    }
+    return false;
   }
 
   // ================= 3D 空间 VR 菜单配置 =================
   function rebuildVRMenu() {
     const prefs = xr.getPrefs();
+    const formatChapterMenuLabel = ch => {
+      const unlocked = isChapterUnlocked(state, ch.id);
+      const restored = Boolean(state.restored[ch.id]);
+      if (!unlocked) {
+        return `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
+      }
+      return restored
+        ? `重访子项目 ${ch.roman} · 《${ch.title}》（已修复）`
+        : `进入子项目 ${ch.roman} · 《${ch.title}》`;
+    };
     spatialUI.setMenuConfig({
       title: '第404号档案馆 · VR 主控菜单',
-      subtitle: `已修复 ${getRestoredCount(state)}/3 幅画作 · 全程 VR 内无缝切场景`,
+      subtitle: `已修复 ${getRestoredCount(state)}/3 幅画作 · 按顺序修复记忆`,
       items: [
         { id: 'resume', label: '继续漫游画廊', variant: 'primary', onClick: () => spatialUI.closeMenu() },
-        { id: 'ch1', label: '无缝进入子项目 I · 《阿尔勒的卧室》', onClick: () => jumpToChapterDirectly('bedroom') },
-        { id: 'ch2', label: '无缝进入子项目 II · 《戈尔康达》', onClick: () => jumpToChapterDirectly('golconda') },
-        { id: 'ch3', label: '无缝进入子项目 III · 《夜游者》', onClick: () => jumpToChapterDirectly('nighthawks') },
+        { id: 'ch1', label: formatChapterMenuLabel(CHAPTER_MAP.bedroom), onClick: () => jumpToChapterDirectly('bedroom') },
+        { id: 'ch2', label: formatChapterMenuLabel(CHAPTER_MAP.golconda), onClick: () => jumpToChapterDirectly('golconda') },
+        { id: 'ch3', label: formatChapterMenuLabel(CHAPTER_MAP.nighthawks), onClick: () => jumpToChapterDirectly('nighthawks') },
         {
           id: 'turn',
           label: `转向模式：${prefs.turnMode === 'smooth' ? '平滑转向' : '分段 30°（防晕推荐）'}`,
@@ -953,11 +1071,9 @@ export async function startGallery() {
           onClick: () => {
             spatialUI.closeMenu();
             state = unlockAllForPreview();
-            for (const p of env.paintings) {
-              drawPlaque(p.plaqueData.ctx, p.chapter, true, 1);
-              p.plaqueData.tex.needsUpdate = true;
-            }
+            refreshAllPlaques();
             refreshHUD();
+            rebuildVRMenu();
             showToast('三件记忆信物已集齐！画廊正转变为暖木美术馆，中央展台缓缓升起…', 4.6);
           }
         },
@@ -1139,7 +1255,13 @@ export async function startGallery() {
     if (justRestored && CHAPTER_MAP[justRestored]) {
       const ch = CHAPTER_MAP[justRestored];
       audio.playPaintingRestored();
-      showToast(`记忆信物「${ch.relicName}」已同步回收 · 《${ch.title}》噪点正在褪去…`, 4.2);
+      const nextCh = getNextPlayableChapter(state);
+      showToast(
+        nextCh
+          ? `《${ch.title}》已修复！信物「${ch.relicName}」已回收，下一幅《${nextCh.title}》已解锁，请走近点击进入。`
+          : `记忆信物「${ch.relicName}」已同步回收 · 《${ch.title}》噪点正在褪去…`,
+        5.0
+      );
       if (isAllRestored(state) && !epilogueAwakenAnnounced) {
         epilogueAwakenAnnounced = true;
         setTimeout(() => {
@@ -1149,11 +1271,12 @@ export async function startGallery() {
     } else if (!state.visitedGallery) {
       state.visitedGallery = true;
       saveState(state);
+      const nextCh = getNextPlayableChapter(state);
       showToast(
         fromXR
-          ? '左手摇杆漫游，右手摇杆转向，伸手贴合画作或激光扳机无缝入画。'
-          : 'WASD 移动，按住鼠标拖动环顾，走近画作按 E 入画；按 V 可预览 3D 空间 VR HUD。',
-        5.0
+          ? `请按顺序修复记忆：先指向或贴掌《${nextCh?.title || '阿尔勒的卧室'}》进入第一段记忆。`
+          : `请按顺序修复记忆：点击《${nextCh?.title || '阿尔勒的卧室'}》开始修复（WASD 移动，拖拽环顾）。`,
+        5.2
       );
     }
   }
@@ -1242,7 +1365,7 @@ export async function startGallery() {
     pitchLimit: 1.42,
     canLook: () => mode === 'play' && !xr.isPresenting(),
     onUserActivity: () => audio.unlock(),
-    onClickInteract: () => {
+    onClickInteract: event => {
       if (xr.isSimPreview() && spatialUI.isMenuOpen()) {
         const ray = {
           origin: camera.getWorldPosition(new THREE.Vector3()),
@@ -1250,6 +1373,23 @@ export async function startGallery() {
         };
         spatialUI.triggerMenuClick(ray);
         return;
+      }
+      // 桌面非锁屏模式下，支持直接用鼠标点击画面中的画作入口（未命中时回退至屏幕中心准星）
+      if (event && document.pointerLockElement !== canvas && typeof event.clientX === 'number') {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const ndc = new THREE.Vector2(
+            ((event.clientX - rect.left) / rect.width) * 2 - 1,
+            -((event.clientY - rect.top) / rect.height) * 2 + 1
+          );
+          camera.updateMatrixWorld();
+          raycaster.setFromCamera(ndc, camera);
+          const mouseRay = {
+            origin: raycaster.ray.origin.clone(),
+            direction: raycaster.ray.direction.clone()
+          };
+          if (triggerInteract(mouseRay)) return;
+        }
       }
       triggerInteract();
     },

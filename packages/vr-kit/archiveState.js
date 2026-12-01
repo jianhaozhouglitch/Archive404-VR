@@ -76,6 +76,41 @@ export const CHAPTERS = [
 ];
 
 export const CHAPTER_MAP = Object.fromEntries(CHAPTERS.map(c => [c.id, c]));
+export const CHAPTER_ORDER = ['bedroom', 'golconda', 'nighthawks'];
+
+export function getChapterPrerequisite(chapterId) {
+  const idx = CHAPTER_ORDER.indexOf(chapterId);
+  if (idx <= 0) return null;
+  return CHAPTER_MAP[CHAPTER_ORDER[idx - 1]] || null;
+}
+
+export function isChapterUnlocked(state, chapterId) {
+  const idx = CHAPTER_ORDER.indexOf(chapterId);
+  if (idx <= 0) return true;
+  for (let i = 0; i < idx; i++) {
+    if (!state?.restored?.[CHAPTER_ORDER[i]]) return false;
+  }
+  return true;
+}
+
+export function getNextPlayableChapter(state) {
+  for (const id of CHAPTER_ORDER) {
+    if (!state?.restored?.[id]) return CHAPTER_MAP[id] || null;
+  }
+  return null;
+}
+
+export function getChapterLockReason(state, chapterId) {
+  const target = CHAPTER_MAP[chapterId];
+  if (!target || isChapterUnlocked(state, chapterId)) return '';
+  const next = getNextPlayableChapter(state);
+  const prereq = getChapterPrerequisite(chapterId);
+  if (next && prereq && next.id !== prereq.id) {
+    return `尚未解锁：请按顺序先修复《${next.title}》，再依次进入《${prereq.title}》与《${target.title}》。`;
+  }
+  const requiredTitle = (next || prereq)?.title || '上一幅画作';
+  return `尚未解锁：请先修复《${requiredTitle}》后，再进入《${target.title}》。`;
+}
 
 let cachedProjectConfig = null;
 

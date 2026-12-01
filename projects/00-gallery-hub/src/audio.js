@@ -27,7 +27,7 @@ export class GalleryAudio extends ArchiveSFX {
     this.started = false;
     this.warmRatio = 0;
     this.restoredCount = 0;
-    this.ecgTimer = 0;
+    this.ecgTimer = 0.25;
     this.pianoTimer = 0;
     this.pianoBar = 0;
     this.pianoStep = 0;
@@ -160,21 +160,73 @@ export class GalleryAudio extends ArchiveSFX {
     }
   }
 
+  _playHeartBeat(startTime, subStartFreq, subEndFreq, subPeak, bodyStartFreq, bodyEndFreq, bodyPeak, duration) {
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(240, startTime);
+    lpf.connect(this.ecgGain);
+
+    // 深沉低频心跳搏动
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(subStartFreq, startTime);
+    subOsc.frequency.exponentialRampToValueAtTime(subEndFreq, startTime + duration);
+
+    subGain.gain.setValueAtTime(0.0001, startTime);
+    subGain.gain.linearRampToValueAtTime(subPeak, startTime + 0.018);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    subOsc.connect(subGain);
+    subGain.connect(lpf);
+    subOsc.start(startTime);
+    subOsc.stop(startTime + duration + 0.03);
+
+    // 中低频胸腔共振泛音（确保 Meta Quest 扬声器与笔记本喇叭同样清晰可闻）
+    const bodyOsc = this.ctx.createOscillator();
+    const bodyGain = this.ctx.createGain();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(bodyStartFreq, startTime);
+    bodyOsc.frequency.exponentialRampToValueAtTime(bodyEndFreq, startTime + duration * 0.85);
+
+    bodyGain.gain.setValueAtTime(0.0001, startTime);
+    bodyGain.gain.linearRampToValueAtTime(bodyPeak, startTime + 0.014);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 0.85);
+
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(lpf);
+    bodyOsc.start(startTime);
+    bodyOsc.stop(startTime + duration + 0.02);
+  }
+
   _playEcgBeep() {
     const now = this.ctx.currentTime;
+
+    // 1. 清晰饱满的双搏心跳（“扑通—扑通”）
+    this._playHeartBeat(now, 68, 40, 0.32, 132, 78, 0.14, 0.19);
+    this._playHeartBeat(now + 0.21, 58, 36, 0.22, 112, 66, 0.095, 0.16);
+
+    // 2. 提高音量的心电监护仪脉冲滴声（清晰可辨且柔和不刺耳）
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(980, now);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(0.034, now + 0.009);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.115);
+    gain.gain.linearRampToValueAtTime(0.115, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.135);
 
     osc.connect(gain);
     gain.connect(this.ecgGain);
     osc.start(now);
-    osc.stop(now + 0.14);
+    osc.stop(now + 0.16);
+  }
+
+  playLocked() {
+    this.unlock();
+    if (!this.ctx) return;
+    this._tone(290, { type: 'triangle', start: 0, attack: 0.005, duration: 0.095, peak: 0.08, endFreq: 245 });
+    this._tone(220, { type: 'triangle', start: 0.09, attack: 0.005, duration: 0.12, peak: 0.075, endFreq: 185 });
   }
 
   _playPianoNote(freq, peak = 0.08, duration = 2.2) {
