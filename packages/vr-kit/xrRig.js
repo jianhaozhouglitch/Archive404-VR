@@ -3,15 +3,9 @@ import * as THREE from 'three';
 /**
  * 《第404号档案馆 VR》Meta Quest WebXR 控制器、裸手追踪与 6DoF 移动核心引擎
  *
- * 完整支持 Meta Quest 2 / 3 / 3S / Pro（独立浏览器 + Quest Link / Air Link）：
- * - local-floor 参考空间 + 自动适配场景地板高度与初始朝向
- * - 双控制器风格化握柄 + 动态激光射线 + 命中光点 + 手掌直接触碰光球 + 裸手追踪 (XRHand)
- * - 左摇杆全向移动（按下左摇杆或握持左握键加速）
- * - 右摇杆左右分段转向 30° 或平滑转向（VR 菜单随时切换）
- * - 可选垂直飞行模式（用于《戈尔康达》：右摇杆上下 / A上升 / B下降）
- * - 触觉震动反馈（瞄准锁定微震 + 交互成功确认震动）
- * - 左手 Y/Menu 或右手 B 打开 3D 空间 VR 菜单
- * - 跨端口子项目跳转前安全结束 XR 会话，防止 Quest 浏览器 WebGL 卡顿
+ * 支持两种无缝体验模式：
+ * 1. VR 内不退出头显直接热挂载独立子项目（setProfile 动态切换场景回调，XRSession 全程不断开！）
+ * 2. 跨页跳转兜底：保留同源 WebXR Navigation (sessiongranted) + 抢先接管早期 sessiongranted 事件
  */
 
 export function isQuestBrowser() {
@@ -47,6 +41,22 @@ export function createXRRig({
     renderer.xr.setFramebufferScaleFactor?.(framebufferScaleFactor);
   } catch {}
 
+  // 可在不断开 XRSession 的前提下动态热切换场景配置与交互回调
+  const profile = {
+    floorY,
+    desktopEyeHeight,
+    moveSpeed,
+    sprintSpeed,
+    enableFlight,
+    flightSpeed,
+    onMoveDelta,
+    onFlyDelta,
+    onInteractRay,
+    onProximityTouch,
+    onMenuToggle,
+    onAdvanceDialogue
+  };
+
   const controllers = [];
   const handTrackers = [];
   const tempMatrix = new THREE.Matrix4();
@@ -63,7 +73,7 @@ export function createXRRig({
   let turnCooldown = 0;
   let menuBtnCooldown = 0;
   let prevMenuPressed = false;
-  let primaryHandIndex = 1; // 默认右手为主射线
+  let primaryHandIndex = 1;
   const prevButtons = new Map();
 
   const prefs = {
@@ -89,7 +99,6 @@ export function createXRRig({
     const controller = renderer.xr.getController(index);
     const grip = renderer.xr.getControllerGrip(index);
 
-    // 动态激光射线（长度随命中距离实时更新）
     const rayGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0, 0, -1)
@@ -104,7 +113,6 @@ export function createXRRig({
     rayLine.name = 'xr-laser';
     controller.add(rayLine);
 
-    // 射线末端命中光点
     const hitDot = new THREE.Mesh(
       new THREE.SphereGeometry(0.016, 12, 10),
       new THREE.MeshBasicMaterial({ color: 0xffdf99, transparent: true, opacity: 0.92 })
@@ -112,7 +120,6 @@ export function createXRRig({
     hitDot.visible = false;
     controller.add(hitDot);
 
-    // 手柄极简艺术化造型（低多边形半透握柄 + 感应指环 + 手掌光球）
     const visualGroup = new THREE.Group();
     const handleMat = new THREE.MeshStandardMaterial({
       color: 0x26313d,
@@ -141,7 +148,6 @@ export function createXRRig({
     palmOrb.position.set(0, 0.006, -0.022);
     visualGroup.add(palmOrb);
 
-    // 手持物品挂载锚点（花束 / 咖啡壶直接握在手中！）
     const holdAnchor = new THREE.Group();
     holdAnchor.name = `xr-hold-anchor-${index}`;
     holdAnchor.position.set(0, 0.02, -0.05);
@@ -179,10 +185,9 @@ export function createXRRig({
         spatialUI.triggerMenuClick(ray);
         return;
       }
-      onInteractRay?.(ray, state);
+      profile.onInteractRay?.(ray, state);
     });
 
-    // 裸手追踪（Quest Hand Tracking）
     const hand = renderer.xr.getHand(index);
     const handOrb = new THREE.Mesh(
       new THREE.SphereGeometry(0.025, 14, 10),
@@ -214,6 +219,38 @@ export function createXRRig({
     return found?.holdAnchor || camera;
   }
 
+  function clearHeldObjects() {
+    for (const c of controllers) {
+      while (c.holdAnchor.children.length > 0) {
+        c.holdAnchor.remove(c.holdAnchor.children[0]);
+      }
+    }
+  }
+
+  function setProfile(patch = {}) {
+    Object.assign(profile, patch);
+    prevButtons.clear();
+    prevMenuPressed = false;
+    turnCooldown = 0;
+  }
+
+  function recenterRig(pos, yawRad = 0) {
+    if (Array.isArray(pos)) {
+      playerRig.position.set(pos[0], pos[1], pos[2]);
+    } else if (pos) {
+      playerRig.position.copy(pos);
+    }
+    if (renderer.xr.isPresenting) {
+      playerRig.rotation.set(0, yawRad, 0);
+      camera.position.set(0, 0, 0);
+      camera.rotation.set(0, 0, 0);
+    } else {
+      playerRig.rotation.set(0, 0, 0);
+      camera.position.set(0, profile.desktopEyeHeight, 0);
+      camera.rotation.y = yawRad;
+    }
+  }
+
   function getHandWorldPositions() {
     const result = [];
     for (const c of controllers) {
@@ -239,22 +276,16 @@ export function createXRRig({
     return supported;
   }
 
-  async function startSession() {
-    if (!supported || !navigator.xr) return false;
-    if (currentSession) return true;
-    const session = await navigator.xr.requestSession('immersive-vr', {
-      optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
-    });
+  async function bindSession(session) {
     currentSession = session;
     session.addEventListener('end', () => {
       currentSession = null;
-      playerRig.position.y = floorY;
-      camera.position.set(0, desktopEyeHeight, 0);
+      playerRig.position.y = profile.floorY;
+      camera.position.set(0, profile.desktopEyeHeight, 0);
       spatialUI?.setEnabled(simPreview);
       onSessionChange?.(false);
     });
 
-    // 进入 VR：将桌面相机偏移清零，把偏航角移交 playerRig，由 Quest local-floor 接管真实身高
     playerRig.rotation.y += camera.rotation.y;
     camera.position.set(0, 0, 0);
     camera.rotation.set(0, 0, 0);
@@ -269,6 +300,22 @@ export function createXRRig({
     return true;
   }
 
+  async function startSession(grantedSession = null) {
+    if (!navigator.xr) return false;
+    if (currentSession) return true;
+    if (grantedSession) {
+      return bindSession(grantedSession);
+    }
+    if (!supported) {
+      await detectSupport();
+      if (!supported) return false;
+    }
+    const session = await navigator.xr.requestSession('immersive-vr', {
+      optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+    });
+    return bindSession(session);
+  }
+
   async function endSessionSafely() {
     if (!currentSession) return;
     const s = currentSession;
@@ -276,7 +323,7 @@ export function createXRRig({
     try {
       await Promise.race([
         s.end(),
-        new Promise(resolve => setTimeout(resolve, 380))
+        new Promise(resolve => setTimeout(resolve, 350))
       ]);
     } catch {}
   }
@@ -302,16 +349,36 @@ export function createXRRig({
     return setSimPreview(!simPreview);
   }
 
-  // 支持支持 WebXR Navigation 的浏览器在同源或授权跳转时自动续接 VR 会话
-  if ('xr' in navigator && navigator.xr?.addEventListener) {
-    navigator.xr.addEventListener('sessiongranted', () => {
-      if (!currentSession) {
-        startSession().catch(() => {});
-      }
-    });
+  function handleSessionGranted(evt) {
+    if (currentSession) return;
+    startSession(evt?.session || null).catch(() => {});
   }
 
-  async function navigateSafely(url) {
+  if ('xr' in navigator && navigator.xr?.addEventListener) {
+    navigator.xr.addEventListener('sessiongranted', handleSessionGranted);
+  }
+
+  // 如果页面加载早期（下载 3DGS 期间）浏览器已派发 sessiongranted，立即接管！
+  function consumeEarlySessionGranted() {
+    if (window.__archive404SessionGranted && !currentSession) {
+      const evt = window.__archive404SessionGranted;
+      window.__archive404SessionGranted = null;
+      handleSessionGranted(evt);
+      return true;
+    }
+    return false;
+  }
+
+  async function navigateSafely(url, { preserveSession = true } = {}) {
+    let sameOrigin = false;
+    try {
+      sameOrigin = new URL(url, window.location.href).origin === window.location.origin;
+    } catch {}
+    // 同源跳转时严禁先 endSession，保留活跃 XRSession 以触发 Meta Quest 浏览器的 sessiongranted 无缝交接！
+    if (preserveSession && sameOrigin && currentSession) {
+      window.location.assign(url);
+      return;
+    }
     renderer.setAnimationLoop(null);
     await endSessionSafely();
     window.location.assign(url);
@@ -360,8 +427,8 @@ export function createXRRig({
 
       const bGrip = Boolean(btns[1]?.pressed);
       const bStick = Boolean(btns[3]?.pressed);
-      const bPrimary = Boolean(btns[4]?.pressed); // Quest: Right A / Left X
-      const bSecondary = Boolean(btns[5]?.pressed); // Quest: Right B / Left Y
+      const bPrimary = Boolean(btns[4]?.pressed);
+      const bSecondary = Boolean(btns[5]?.pressed);
 
       const prevKey = `${side}:primary`;
       const prevPrimary = prevButtons.get(prevKey) || false;
@@ -374,10 +441,8 @@ export function createXRRig({
         if (Math.abs(ax) > 0.16) strafeInput += ax;
         if (Math.abs(ay) > 0.16) forwardInput -= ay;
         if (bStick || bGrip) sprinting = true;
-        if (bSecondary) menuBtnNow = true; // Left Y 键打开 VR 菜单
-        if (enableFlight) {
-          if (bPrimary) verticalInput += 1; // Left X 上升
-        }
+        if (bSecondary) menuBtnNow = true;
+        if (profile.enableFlight && bPrimary) verticalInput += 1;
       } else if (side === 'right') {
         if (prefs.turnMode === 'smooth') {
           if (Math.abs(ax) > 0.18) {
@@ -390,30 +455,28 @@ export function createXRRig({
           pulseHaptics('right', 0.15, 16);
         }
 
-        if (enableFlight) {
+        if (profile.enableFlight) {
           if (Math.abs(ay) > 0.22) verticalInput -= ay;
-          if (bPrimary) verticalInput += 0.9; // Right A 上升
-          if (bSecondary) verticalInput -= 0.9; // Right B 下降
+          if (bPrimary) verticalInput += 0.9;
+          if (bSecondary) verticalInput -= 0.9;
         } else {
-          if (bSecondary) menuBtnNow = true; // 非飞行场景下，Right B 也可开 VR 菜单
+          if (bSecondary) menuBtnNow = true;
         }
       }
     }
 
-    // 菜单开关边沿触发
     if (menuBtnNow && !prevMenuPressed && menuBtnCooldown <= 0) {
       menuBtnCooldown = 0.35;
       const isOpen = spatialUI?.toggleMenu(xrCamera);
       pulseHaptics('both', 0.25, 22);
-      onMenuToggle?.(isOpen);
+      profile.onMenuToggle?.(isOpen);
     }
     prevMenuPressed = menuBtnNow;
 
     if (advancePressed && !spatialUI?.isMenuOpen()) {
-      onAdvanceDialogue?.();
+      profile.onAdvanceDialogue?.();
     }
 
-    // 移动与飞行（菜单打开时暂停移动防误触）
     if (!spatialUI?.isMenuOpen()) {
       if (forwardInput !== 0 || strafeInput !== 0) {
         xrCamera.getWorldDirection(headDir);
@@ -421,25 +484,23 @@ export function createXRRig({
         if (headDir.lengthSq() > 0.0001) headDir.normalize();
         headRight.crossVectors(headDir, upVec).normalize();
 
-        const spd = (sprinting ? sprintSpeed : moveSpeed) * dt;
+        const spd = (sprinting ? profile.sprintSpeed : profile.moveSpeed) * dt;
         const mag = Math.max(1, Math.hypot(forwardInput, strafeInput));
         const dx = ((headDir.x * forwardInput + headRight.x * strafeInput) / mag) * spd;
         const dz = ((headDir.z * forwardInput + headRight.z * strafeInput) / mag) * spd;
-        onMoveDelta?.(dx, dz);
+        profile.onMoveDelta?.(dx, dz);
         movingIntensity = Math.max(movingIntensity, Math.min(1, Math.hypot(forwardInput, strafeInput)));
       }
 
-      if (enableFlight && Math.abs(verticalInput) > 0.05) {
-        const dy = THREE.MathUtils.clamp(verticalInput, -1, 1) * flightSpeed * dt;
-        onFlyDelta?.(dy);
+      if (profile.enableFlight && Math.abs(verticalInput) > 0.05) {
+        const dy = THREE.MathUtils.clamp(verticalInput, -1, 1) * profile.flightSpeed * dt;
+        profile.onFlyDelta?.(dy);
         movingIntensity = Math.max(movingIntensity, Math.min(1, Math.abs(verticalInput)));
       }
     }
 
-    // 舒适度晕影随移动/飞行强度平滑激活
     spatialUI?.setVignette(prefs.vignette ? movingIntensity * 0.85 : 0);
 
-    // 确定主交互射线并更新射线可视化 + 双手物理触碰检测
     let activeRay = null;
     const ordered = [controllers[primaryHandIndex], ...controllers.filter((_, i) => i !== primaryHandIndex)].filter(Boolean);
 
@@ -452,14 +513,13 @@ export function createXRRig({
       c.rayLine.visible = true;
       handWorld.setFromMatrixPosition(c.grip.matrixWorld);
       if (handWorld.lengthSq() > 0.0001 && !spatialUI?.isMenuOpen()) {
-        onProximityTouch?.(handWorld, c);
+        profile.onProximityTouch?.(handWorld, c);
       }
       if (!activeRay) {
         activeRay = getControllerRay(c.controller);
       }
     }
 
-    // 菜单打开时，用主射线高亮菜单按钮并缩短激光至菜单表面
     let menuHitDist = null;
     if (spatialUI?.isMenuOpen() && activeRay) {
       const mRes = spatialUI.raycastMenu(activeRay);
@@ -505,8 +565,12 @@ export function createXRRig({
   return {
     detectSupport,
     startSession,
+    consumeEarlySessionGranted,
     endSessionSafely,
     toggleVR,
+    setProfile,
+    recenterRig,
+    clearHeldObjects,
     update,
     pulseHaptics,
     highlightPrimaryRay,

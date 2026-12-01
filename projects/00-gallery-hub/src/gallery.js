@@ -4,9 +4,9 @@ import {
   CHAPTER_MAP,
   loadProjectConfig,
   bootstrapArchiveContext,
+  loadState,
   saveState,
   resetState,
-  markChapterRestored,
   markRelicPlaced,
   updateVRPrefs,
   getRestoredCount,
@@ -15,6 +15,7 @@ import {
   isAllRelicsPlaced,
   unlockAllForPreview,
   buildChapterJumpUrl,
+  buildChapterModuleUrl,
   resolveChapterOrigin,
   isStaticPathHosting
 } from '../vendor/vr-kit/archiveState.js';
@@ -33,7 +34,7 @@ export async function startGallery() {
   const config = await loadProjectConfig();
   const ctx = bootstrapArchiveContext({ isHub: true, config });
   let state = ctx.state;
-  const { fromChapter, justRestored, fromVR } = ctx;
+  const { fromChapter, justRestored, fromVR, autoPlay } = ctx;
 
   const canvas = el('view');
   const renderer = new THREE.WebGLRenderer({
@@ -46,9 +47,11 @@ export async function startGallery() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
 
-  const scene = new THREE.Scene();
+  const galleryScene = new THREE.Scene();
+  let activeScene = galleryScene;
+
   const playerRig = new THREE.Group();
-  scene.add(playerRig);
+  galleryScene.add(playerRig);
 
   const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.05, 120);
   camera.rotation.order = 'YXZ';
@@ -69,13 +72,13 @@ export async function startGallery() {
 
   el('statusLine').textContent = '正在加载四幅记忆油画与 VR 美术馆空间…';
   const textureLoader = new THREE.TextureLoader();
-  const env = await buildGalleryEnvironment(scene, textureLoader);
-  const paintSwirl = createPaintSwirlSystem(scene);
+  const env = await buildGalleryEnvironment(galleryScene, textureLoader);
+  const paintSwirl = createPaintSwirlSystem(galleryScene);
   const audio = new GalleryAudio();
   audio.setMuted(Boolean(state.muted), false);
   bindButtonClicks(audio);
 
-  const spatialUI = createSpatialVRUI({ scene, theme: 'light' });
+  const spatialUI = createSpatialVRUI({ scene: galleryScene, theme: 'light' });
 
   // 初始化各画作修复视觉态
   for (const p of env.paintings) {
@@ -110,17 +113,17 @@ export async function startGallery() {
     document.body.classList.add('warm');
   }
 
-  function placePlayerForEntry() {
+  function getEntryPose(chapterId = '') {
     let rigPos = [0.6, 0, 1.15];
     let lookTarget = [-5.64, 1.92, 0];
 
-    if (fromChapter === 'bedroom') {
+    if (chapterId === 'bedroom') {
       rigPos = [-2.55, 0, 0];
       lookTarget = [-5.64, 1.96, 0];
-    } else if (fromChapter === 'golconda') {
+    } else if (chapterId === 'golconda') {
       rigPos = [0, 0, 2.55];
       lookTarget = [0, 1.96, 5.64];
-    } else if (fromChapter === 'nighthawks') {
+    } else if (chapterId === 'nighthawks') {
       rigPos = [2.55, 0, 0];
       lookTarget = [5.64, 1.96, 0];
     } else if (isAllRestored(state)) {
@@ -128,20 +131,32 @@ export async function startGallery() {
       lookTarget = [0, 1.75, -5.64];
     }
 
-    playerRig.position.set(...rigPos);
     const dx = lookTarget[0] - rigPos[0];
     const dy = lookTarget[1] - 1.62;
     const dz = lookTarget[2] - rigPos[2];
-    camera.rotation.y = Math.atan2(-dx, -dz);
-    camera.rotation.x = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.1, 1.1);
+    const yaw = Math.atan2(-dx, -dz);
+    const pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.1, 1.1);
+    return { rigPos, yaw, pitch };
   }
-  placePlayerForEntry();
+
+  function placePlayerForEntry(chapterId = fromChapter) {
+    const { rigPos, yaw, pitch } = getEntryPose(chapterId);
+    playerRig.position.set(...rigPos);
+    playerRig.rotation.set(0, 0, 0);
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+  }
+  placePlayerForEntry(fromChapter);
 
   // ================= 状态变量 =================
-  let mode = 'cover'; // cover | play | pause | portal | epilogueEnd
+  let mode = 'cover'; // cover | play | pause | portal | loadingChapter | subproject | epilogueEnd
   let toastTimer = 0;
   let activeFocus = null;
   let portalState = null;
+  let mountedChapter = null; // { chapterId, instance }
+  let fadeOpenAlpha = 0;
+  let fadeColorA = '#e6b85c';
+  let fadeColorB = '#182430';
   let revealAnimating = false;
   let epilogueNarrLines = [];
   let epilogueNarrDone = null;
@@ -158,7 +173,7 @@ export async function startGallery() {
   const tmpVec = new THREE.Vector3();
   const projVec = new THREE.Vector3();
 
-  // ================= 独立子项目健康探活（兼容本地多端口 + GitHub Pages 在线静态托管） =================
+  // ================= 独立子项目健康探活 =================
   async function probeSubprojects() {
     const bar = el('subprojectStatus');
     if (!bar) return;
@@ -170,7 +185,7 @@ export async function startGallery() {
       const tag = staticMode ? '在线子项目' : `:${parsed.port}`;
       const badge = document.createElement('a');
       badge.className = 'sp-badge checking';
-      badge.href = buildChapterJumpUrl(ch.id, state, { vr: false, config });
+      badge.href = buildChapterJumpUrl(ch.id, state, { vr: false, autoplay: true, config });
       badge.textContent = `${ch.roman} · ${ch.title} (${tag}) 检测中…`;
       bar.appendChild(badge);
 
@@ -225,7 +240,7 @@ export async function startGallery() {
     } else {
       const nextCh = CHAPTERS.find(c => !state.restored[c.id]);
       mission = nextCh
-        ? `走近《${nextCh.title}》伸手贴掌或激光扳机入画，跳转至独立子项目修复记忆。`
+        ? `走近《${nextCh.title}》伸手贴掌或激光扳机入画（VR 内无缝进入子项目）。`
         : '继续探索记忆画廊。';
     }
 
@@ -262,7 +277,7 @@ export async function startGallery() {
       el('phaseTag').textContent = `冷白画廊 · 已修复 ${count}/3 幅记忆`;
       const nextCh = CHAPTERS.find(c => !state.restored[c.id]);
       el('missionText').textContent = nextCh
-        ? `走近《${nextCh.title}》等画作前，伸手贴掌或按 E / 扳机入画（独立子项目跳转）。`
+        ? `走近《${nextCh.title}》等画作前，伸手贴掌或按 E / 扳机入画。`
         : '继续探索记忆画廊。';
     }
 
@@ -294,17 +309,17 @@ export async function startGallery() {
     if (fromChapter && CHAPTER_MAP[fromChapter]) {
       const ch = CHAPTER_MAP[fromChapter];
       el('coverLead').textContent = justRestored
-        ? `你已从独立子项目《${ch.title}》弹回第404号档案馆，记忆信物「${ch.relicName}」已同步归档。回到展厅见证画作恢复吧。`
-        : `已从独立子项目《${ch.title}》返回第404号档案馆。点击下方按钮继续在记忆画廊中漫游。`;
+        ? `你已从独立子项目《${ch.title}》返回第404号档案馆，记忆信物「${ch.relicName}」已同步归档。`
+        : `已从独立子项目《${ch.title}》返回第404号档案馆。`;
       el('enterBtn').textContent = '回到记忆画廊（桌面）';
-      el('statusLine').textContent = `当前修复进度：${count} / 3` + (fromVR ? ' · 检测到您刚从 VR 模式返回，请直接点「继续 VR 头显模式」' : '');
+      el('statusLine').textContent = `当前修复进度：${count} / 3`;
     } else if (count > 0) {
       el('enterBtn').textContent = isAllRestored(state) ? '步入暖木美术馆' : '继续修复记忆';
-      el('statusLine').textContent = `已检测到跨项目同步进度：${count} / 3 幅画作已修复`;
+      el('statusLine').textContent = `已检测到同步进度：${count} / 3 幅画作已修复`;
       el('resetCoverBtn').hidden = false;
     } else {
       el('enterBtn').textContent = '进入记忆画廊（桌面）';
-      el('statusLine').textContent = '心电监护信号稳定 · 4 独立子项目架构已就绪';
+      el('statusLine').textContent = '心电监护信号稳定 · 全程不断开 VR 的 4 独立子项目架构已就绪';
     }
     el('enterBtn').disabled = false;
   }
@@ -349,7 +364,7 @@ export async function startGallery() {
     movePlayer(dx, dz);
   }
 
-  // ================= 尾声叙事字幕（桌面 + 3D 空间 VR 同步） =================
+  // ================= 尾声叙事字幕 =================
   function startNarrative(lines, onDone) {
     epilogueNarrLines = [...lines];
     epilogueNarrDone = onDone || null;
@@ -373,13 +388,208 @@ export async function startGallery() {
     spatialUI.setDialogue({ visible: true, speaker, text, tip: '扣动扳机键 / 按 A 继续' });
   }
 
-  // ================= 跨独立子项目入画跳转 =================
+  // ================= ★ VR 内无缝热挂载独立子项目（不退出 VR、无过渡页！） =================
+  function applyGalleryXRProfile() {
+    xr.setProfile({
+      floorY: 0,
+      desktopEyeHeight: 1.62,
+      moveSpeed: 2.05,
+      sprintSpeed: 3.4,
+      enableFlight: false,
+      onMoveDelta: (dx, dz) => {
+        if (mode === 'play') movePlayer(dx, dz);
+      },
+      onFlyDelta: null,
+      onInteractRay: ray => {
+        if (mode === 'play') triggerInteract(ray);
+      },
+      onAdvanceDialogue: () => {
+        if (mode === 'play' && !el('narrativeBox').hidden) advanceNarrative();
+      },
+      onMenuToggle: isOpen => {
+        if (isOpen) rebuildVRMenu();
+      },
+      onProximityTouch: handPos => {
+        if (mode !== 'play' || xrProximityLock > 0 || !el('narrativeBox').hidden) return;
+        for (const p of env.paintings) {
+          if (handPos.distanceTo(p.centerWorld) < 0.58) {
+            xrProximityLock = 2.6;
+            beginPortalToChapter(p, new THREE.Vector2(0.5, 0.5));
+            return;
+          }
+        }
+        if (pedestalRise > 0.75 && isAllRestored(state) && !isAllRelicsPlaced(state)) {
+          for (const slot of env.slots) {
+            if (state.placedRelics[slot.id]) continue;
+            slot.group.getWorldPosition(tmpVec);
+            if (handPos.distanceTo(tmpVec) < 0.34) {
+              xrProximityLock = 0.8;
+              placeRelicInSlot(slot);
+              return;
+            }
+          }
+        }
+      }
+    });
+  }
+
+  async function mountChapterInActiveVR(chapterId) {
+    const ch = CHAPTER_MAP[chapterId];
+    if (!ch) return;
+    mode = 'loadingChapter';
+    spatialUI.closeMenu();
+    spatialUI.setFocus({});
+    spatialUI.setDialogue({ visible: false });
+    fadeColorA = ch.swirlColors[0];
+    fadeColorB = ch.swirlColors[1];
+    spatialUI.setTransition(1, fadeColorA, fadeColorB);
+    spatialUI.setLoadingBanner({
+      visible: true,
+      stage: `${ch.stageLabel} · 独立子项目无缝载入`,
+      title: `《${ch.title}》`,
+      subtitle: '正在从独立子项目加载 3D 高斯场景，请保持佩戴头显…'
+    });
+
+    // 暂停主展厅背景音
+    audio.setSuspended(true);
+
+    // 若当前已有挂载的子项目，先彻底释放其 3DGS 显存与音频
+    if (mountedChapter) {
+      try { mountedChapter.instance.dispose(); } catch {}
+      mountedChapter = null;
+    }
+
+    try {
+      const modUrl = buildChapterModuleUrl(chapterId, config);
+      const subMod = await import(modUrl);
+      if (typeof subMod.mountInVRHost !== 'function') {
+        throw new Error('子项目未导出 mountInVRHost 接口');
+      }
+
+      // 切换为 3DGS 原生色调配置以完全还原画质与性能
+      renderer.shadowMap.enabled = false;
+      renderer.toneMapping = THREE.NoToneMapping;
+
+      const instance = await subMod.mountInVRHost({
+        renderer,
+        playerRig,
+        camera,
+        xr,
+        spatialUI,
+        state,
+        onProgress: msg => {
+          spatialUI.setLoadingBanner({
+            visible: true,
+            stage: `${ch.stageLabel} · 独立子项目`,
+            title: `《${ch.title}》`,
+            subtitle: msg
+          });
+        },
+        onStateUpdate: next => {
+          state = next;
+          saveState(state);
+        },
+        onReturn: opts => returnFromMountedChapter(opts)
+      });
+
+      mountedChapter = { chapterId, instance };
+      activeScene = instance.scene;
+      instance.activate();
+      mode = 'subproject';
+      spatialUI.setLoadingBanner({ visible: false });
+      fadeOpenAlpha = 1;
+      el('portalOverlay').hidden = true;
+    } catch (err) {
+      console.warn('VR 内热挂载独立子项目失败，自动回退至同源/跨端口直跳:', err);
+      spatialUI.setLoadingBanner({ visible: false });
+      audio.setSuspended(false);
+      renderer.shadowMap.enabled = true;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      const dest = buildChapterJumpUrl(chapterId, state, { vr: true, autoplay: true, config });
+      xr.navigateSafely(dest, { preserveSession: true });
+    }
+  }
+
+  function returnFromMountedChapter({ fromChapter: chapterId = '', justRestored: restoredNow = false } = {}) {
+    const ch = CHAPTER_MAP[chapterId];
+    fadeColorA = ch?.swirlColors?.[0] || '#e6b85c';
+    fadeColorB = ch?.swirlColors?.[1] || '#182430';
+    spatialUI.setTransition(1, fadeColorA, fadeColorB);
+    spatialUI.setLoadingBanner({ visible: false });
+
+    // 彻底释放刚离开的画作子项目的 3DGS 显存、SparkRenderer 与音频
+    if (mountedChapter) {
+      try { mountedChapter.instance.dispose(); } catch {}
+      mountedChapter = null;
+    }
+
+    // 恢复主展厅渲染器设置、场景、玩家 Rig 与空间 UI
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+
+    galleryScene.add(playerRig);
+    spatialUI.attachToScene(galleryScene);
+    spatialUI.setTheme('light');
+    activeScene = galleryScene;
+
+    state = loadState();
+    const { rigPos, yaw, pitch } = getEntryPose(chapterId);
+    xr.recenterRig(rigPos, yaw);
+    if (!xr.isPresenting()) camera.rotation.x = pitch;
+
+    applyGalleryXRProfile();
+    audio.setMuted(Boolean(state.muted), false);
+    audio.setSuspended(false);
+    audio.unlock();
+
+    // 刷新画作牌匾与修复动画（如果是刚通关返回，从 0 渐变到 1 让玩家在 VR 里亲眼见证噪点化开！）
+    for (const p of env.paintings) {
+      const isRestored = Boolean(state.restored[p.chapter.id]);
+      if (restoredNow && p.chapter.id === chapterId) {
+        p.restoreVisual = 0;
+        p.shaderMat.uniforms.uRestore.value = 0;
+      }
+      drawPlaque(p.plaqueData.ctx, p.chapter, isRestored, warmth);
+      p.plaqueData.tex.needsUpdate = true;
+    }
+
+    mode = 'play';
+    xrProximityLock = 2.0;
+    fadeOpenAlpha = 1;
+    el('portalOverlay').hidden = true;
+    el('hud').hidden = xr.isPresenting();
+    refreshHUD();
+    rebuildVRMenu();
+
+    if (restoredNow && ch) {
+      audio.playPaintingRestored();
+      showToast(`记忆信物「${ch.relicName}」已回收 · 《${ch.title}》噪点正在褪去…`, 4.4);
+      if (isAllRestored(state) && !epilogueAwakenAnnounced) {
+        epilogueAwakenAnnounced = true;
+        setTimeout(() => {
+          if (mode === 'play') {
+            showToast('全部三幅画作已修复！冷白画廊正转为暖木美术馆，中央木质展台正在升起…', 5.2);
+          }
+        }, 2400);
+      }
+    } else if (ch) {
+      showToast(`已从《${ch.title}》无缝回到主展厅。`, 2.6);
+    }
+  }
+
+  // ================= 入画跳转（VR 模式无缝热挂载 / 桌面模式直跳子项目无过渡封面） =================
   function jumpToChapterDirectly(chapterId) {
+    if (xr.isPresenting()) {
+      mountChapterInActiveVR(chapterId);
+      return;
+    }
     const dest = buildChapterJumpUrl(chapterId, state, {
-      vr: xr.isPresenting(),
+      vr: false,
+      autoplay: true,
       config
     });
-    xr.navigateSafely(dest);
+    xr.navigateSafely(dest, { preserveSession: true });
   }
 
   function beginPortalToChapter(paintingObj, touchUv = new THREE.Vector2(0.5, 0.5)) {
@@ -405,8 +615,8 @@ export async function startGallery() {
 
     el('portalStage').textContent = `${ch.stageLabel} · 独立子项目`;
     el('portalName').textContent = `《${ch.title}》`;
-    el('portalSub').textContent = state.restored[ch.id]
-      ? '记忆画作正重新敞开，正在跳转至独立子项目重返此段往事…'
+    el('portalSub').textContent = jumpWasInVR
+      ? '正在 VR 内无缝载入独立画作子项目…'
       : '手掌贴合噪点化开，正在跃迁至独立画作子项目…';
     el('portalTitle').classList.remove('active');
 
@@ -414,14 +624,14 @@ export async function startGallery() {
     palm.style.animation = 'none';
     palm.offsetHeight;
     palm.style.animation = '';
-    el('portalOverlay').hidden = false;
+    el('portalOverlay').hidden = jumpWasInVR;
 
     const targetPos = paintingObj.centerWorld.clone().addScaledVector(paintingObj.normal, 0.72);
     portalState = {
       painting: paintingObj,
       chapter: ch,
       elapsed: 0,
-      duration: 1.85,
+      duration: 1.55,
       startRig: playerRig.position.clone(),
       targetRig: new THREE.Vector3(targetPos.x, 0, targetPos.z),
       startYaw: camera.rotation.y,
@@ -486,7 +696,7 @@ export async function startGallery() {
     }, 3400);
   }
 
-  // ================= 瞄准与交互判定（桌面 + Meta Quest VR 统一） =================
+  // ================= 瞄准与交互判定 =================
   function evaluateFocus(customRay = null) {
     activeFocus = null;
     const hint = el('interactHint');
@@ -649,12 +859,12 @@ export async function startGallery() {
     const prefs = xr.getPrefs();
     spatialUI.setMenuConfig({
       title: '第404号档案馆 · VR 主控菜单',
-      subtitle: `已修复 ${getRestoredCount(state)}/3 幅画作 · 射线指向后扣扳机确认`,
+      subtitle: `已修复 ${getRestoredCount(state)}/3 幅画作 · 全程 VR 内无缝切场景`,
       items: [
         { id: 'resume', label: '继续漫游画廊', variant: 'primary', onClick: () => spatialUI.closeMenu() },
-        { id: 'ch1', label: '直达子项目 I · 《阿尔勒的卧室》', onClick: () => jumpToChapterDirectly('bedroom') },
-        { id: 'ch2', label: '直达子项目 II · 《戈尔康达》', onClick: () => jumpToChapterDirectly('golconda') },
-        { id: 'ch3', label: '直达子项目 III · 《夜游者》', onClick: () => jumpToChapterDirectly('nighthawks') },
+        { id: 'ch1', label: '无缝进入子项目 I · 《阿尔勒的卧室》', onClick: () => jumpToChapterDirectly('bedroom') },
+        { id: 'ch2', label: '无缝进入子项目 II · 《戈尔康达》', onClick: () => jumpToChapterDirectly('golconda') },
+        { id: 'ch3', label: '无缝进入子项目 III · 《夜游者》', onClick: () => jumpToChapterDirectly('nighthawks') },
         {
           id: 'turn',
           label: `转向模式：${prefs.turnMode === 'smooth' ? '平滑转向' : '分段 30°（防晕推荐）'}`,
@@ -685,12 +895,16 @@ export async function startGallery() {
         },
         {
           id: 'epilogue',
-          label: '集齐三信物 · 预览尾声暖木馆',
+          label: '集齐三信物 · 立即体验尾声暖木馆',
           onClick: () => {
-            unlockAllForPreview();
-            const reloadUrl = new URL('./index.html', window.location.href);
-            if (xr.isPresenting()) reloadUrl.searchParams.set('vr', '1');
-            xr.navigateSafely(reloadUrl.toString());
+            spatialUI.closeMenu();
+            state = unlockAllForPreview();
+            for (const p of env.paintings) {
+              drawPlaque(p.plaqueData.ctx, p.chapter, true, 1);
+              p.plaqueData.tex.needsUpdate = true;
+            }
+            refreshHUD();
+            showToast('三件记忆信物已集齐！画廊正转变为暖木美术馆，中央展台缓缓升起…', 4.6);
           }
         },
         {
@@ -710,7 +924,7 @@ export async function startGallery() {
   // ================= WebXR 挂载 =================
   const xr = createXRRig({
     renderer,
-    scene,
+    scene: galleryScene,
     playerRig,
     camera,
     spatialUI,
@@ -719,50 +933,27 @@ export async function startGallery() {
     moveSpeed: 2.05,
     sprintSpeed: 3.4,
     enableFlight: false,
-    framebufferScaleFactor: 0.92,
-    foveation: 0.75,
+    framebufferScaleFactor: 0.85,
+    foveation: 0.8,
     vrPrefs: state.vrPrefs,
-    onMoveDelta: (dx, dz) => movePlayer(dx, dz),
-    onInteractRay: ray => triggerInteract(ray),
-    onAdvanceDialogue: () => {
-      if (!el('narrativeBox').hidden) advanceNarrative();
-    },
-    onMenuToggle: isOpen => {
-      if (isOpen) rebuildVRMenu();
-    },
     onSessionChange: presenting => {
       if (presenting) {
-        enterPlayMode(true);
+        if (mode === 'cover' || mode === 'pause') {
+          enterPlayMode(true);
+        }
         rebuildVRMenu();
-        showToast('已进入 Meta Quest VR 模式 · 按左手 Y 或右手 B 打开 3D 菜单', 4.5);
+        showToast('已进入全程不断开 VR 模式 · 贴掌入画将无缝加载各独立子项目', 4.5);
       } else {
+        // 如果在子项目内手动退出了 VR，安全回到主展厅桌面态
+        if (mountedChapter) {
+          returnFromMountedChapter({ fromChapter: mountedChapter.chapterId, justRestored: false });
+        }
         resize();
-      }
-    },
-    onProximityTouch: handPos => {
-      if (mode !== 'play' || xrProximityLock > 0 || !el('narrativeBox').hidden) return;
-      // 1. 伸手直接贴合三幅画作入画
-      for (const p of env.paintings) {
-        if (handPos.distanceTo(p.centerWorld) < 0.58) {
-          xrProximityLock = 2.6;
-          beginPortalToChapter(p, new THREE.Vector2(0.5, 0.5));
-          return;
-        }
-      }
-      // 2. 尾声直接伸手放信物入展台凹槽
-      if (pedestalRise > 0.75 && isAllRestored(state) && !isAllRelicsPlaced(state)) {
-        for (const slot of env.slots) {
-          if (state.placedRelics[slot.id]) continue;
-          slot.group.getWorldPosition(tmpVec);
-          if (handPos.distanceTo(tmpVec) < 0.34) {
-            xrProximityLock = 0.8;
-            placeRelicInSlot(slot);
-            return;
-          }
-        }
       }
     }
   });
+  applyGalleryXRProfile();
+  xr.consumeEarlySessionGranted();
 
   xr.detectSupport().then(supported => {
     if (supported) {
@@ -776,9 +967,9 @@ export async function startGallery() {
         el('enterBtn').classList.remove('primary');
         el('enterBtn').classList.add('ghost');
       }
-      el('xrNote').textContent = '✓ 已检测到 Meta Quest / WebXR 头显环境，点击「进入 VR 头显模式」即可启用双控制器与伸手贴掌入画。';
+      el('xrNote').textContent = '✓ 已检测到 Meta Quest / WebXR：进入一次 VR 后，跳转全部 3 幅画作子项目与返回主展厅全程不断开 VR！';
     } else {
-      el('xrNote').textContent = '桌面浏览模式（在 Meta Quest 浏览器打开本地址即可自动解锁 VR 按钮；桌面端可按 V 键预览 3D 空间 VR HUD 与菜单）。';
+      el('xrNote').textContent = '桌面浏览模式（在 Meta Quest 浏览器打开即可一键进入全程无缝 VR；桌面按 V 可预览 3D VR HUD）。';
     }
   });
 
@@ -815,11 +1006,18 @@ export async function startGallery() {
       saveState(state);
       showToast(
         fromXR
-          ? '左手摇杆漫游，右手摇杆转向，伸手贴合画作或激光扳机入画。'
+          ? '左手摇杆漫游，右手摇杆转向，伸手贴合画作或激光扳机无缝入画。'
           : 'WASD 移动，按住鼠标拖动环顾，走近画作按 E 入画；按 V 可预览 3D 空间 VR HUD。',
         5.0
       );
     }
+  }
+
+  // 如果是从子项目跳转返回（非等待点击 VR 按钮的情况），自动跳过封面页直接回到展厅！
+  if (xr.isPresenting()) {
+    enterPlayMode(true);
+  } else if (autoPlay && !fromVR) {
+    enterPlayMode(false);
   }
 
   function pauseGame() {
@@ -868,7 +1066,7 @@ export async function startGallery() {
   el('jumpCafeBtn').onclick = () => jumpToChapterDirectly('nighthawks');
   el('previewEpilogueBtn').onclick = () => {
     unlockAllForPreview();
-    location.assign('./index.html');
+    location.assign('./index.html?autoplay=1');
   };
   el('resetProgressBtn').onclick = () => {
     resetState();
@@ -959,7 +1157,7 @@ export async function startGallery() {
   document.addEventListener('keyup', event => keys.delete(event.code));
   window.addEventListener('blur', () => { keys.clear(); lookControls.reset(); });
 
-  // ================= 主渲染循环 =================
+  // ================= 统一主渲染循环（展厅 + VR 热挂载子项目共用同一 XRSession） =================
   let prevTime = 0;
   let fpsElapsed = 0;
   let fpsFrames = 0;
@@ -970,6 +1168,29 @@ export async function startGallery() {
     prevTime = nowMs;
     const timeSec = nowMs * 0.001;
 
+    // 淡开 3D 沉浸转场穹顶
+    if (fadeOpenAlpha > 0) {
+      fadeOpenAlpha = Math.max(0, fadeOpenAlpha - dt * 1.45);
+      spatialUI.setTransition(fadeOpenAlpha, fadeColorA, fadeColorB);
+    }
+
+    // 分支 A：正在 VR 内无缝加载远程独立子项目（维持 72fps 3D 穹顶渲染不掉帧！）
+    if (mode === 'loadingChapter') {
+      const headCam = xr.isPresenting() ? renderer.xr.getCamera(camera) : camera;
+      spatialUI.update(dt, headCam, timeSec);
+      renderer.render(activeScene, camera);
+      return;
+    }
+
+    // 分支 B：当前已热挂载独立画作子项目（全程在活跃 XRSession 内！）
+    if (mode === 'subproject' && mountedChapter) {
+      const xrRay = xr.update(dt, timeSec);
+      mountedChapter.instance.update(dt, timeSec, xrRay);
+      renderer.render(activeScene, camera);
+      return;
+    }
+
+    // 分支 C：主展厅（纯白画廊 → 暖木美术馆）
     if (xrProximityLock > 0) xrProximityLock -= dt;
 
     for (const p of env.paintings) {
@@ -1081,24 +1302,32 @@ export async function startGallery() {
       headCam.getWorldPosition(eyeWorld);
       paintSwirl.update(p, eyeWorld);
 
-      // 3D VR 转场穹顶渐显，防止头显硬切
       spatialUI.setTransition(
-        clamp((p - 0.25) / 0.7, 0, 1),
+        clamp((p - 0.22) / 0.72, 0, 1),
         portalState.chapter.swirlColors[0],
         portalState.chapter.swirlColors[1]
       );
       spatialUI.update(dt, headCam, timeSec);
 
-      if (p > 0.34) el('portalWash').classList.add('active');
-      if (p > 0.45) el('portalTitle').classList.add('active');
+      if (!jumpWasInVR) {
+        if (p > 0.34) el('portalWash').classList.add('active');
+        if (p > 0.45) el('portalTitle').classList.add('active');
+      }
 
       if (p >= 1) {
-        const dest = buildChapterJumpUrl(portalState.chapter.id, state, {
+        const chapterId = portalState.chapter.id;
+        portalState = null;
+        if (jumpWasInVR && xr.isPresenting()) {
+          // ★ 不退出 VR！直接在活跃 XRSession 内热加载该独立子项目！
+          mountChapterInActiveVR(chapterId);
+          return;
+        }
+        const dest = buildChapterJumpUrl(chapterId, state, {
           vr: jumpWasInVR,
+          autoplay: true,
           config
         });
-        portalState = null;
-        xr.navigateSafely(dest);
+        xr.navigateSafely(dest, { preserveSession: true });
         return;
       }
     }
@@ -1108,7 +1337,7 @@ export async function startGallery() {
       if (toastTimer <= 0) el('toast').hidden = true;
     }
 
-    renderer.render(scene, camera);
+    renderer.render(activeScene, camera);
 
     fpsElapsed += rawDt;
     fpsFrames++;
@@ -1124,5 +1353,5 @@ export async function startGallery() {
     }
   });
 
-  return { scene, renderer, camera, playerRig, xr };
+  return { scene: galleryScene, renderer, camera, playerRig, xr };
 }

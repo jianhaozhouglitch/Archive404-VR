@@ -57,7 +57,8 @@ function makeCanvasPlane(widthPx, heightPx, widthM, heightM, renderOrder = 950) 
 }
 
 export function createSpatialVRUI({ scene, theme = 'dark' }) {
-  const isLight = theme === 'light';
+  let isLight = theme === 'light';
+  let currentScene = scene;
   const root = new THREE.Group();
   root.name = 'vr-spatial-ui-root';
   root.visible = false;
@@ -83,6 +84,12 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
   dialogueCard.mesh.rotation.x = -0.10;
   dialogueCard.mesh.visible = false;
   hudAnchor.add(dialogueCard.mesh);
+
+  // 3D 沉浸切场景加载卡片（在转场穹顶之上渲染，VR 内无缝跃迁时不退出头显！）
+  const loadingCard = makeCanvasPlane(1024, 280, 0.96, 0.26, 998);
+  loadingCard.mesh.position.set(0, 0.02, -1.45);
+  loadingCard.mesh.visible = false;
+  hudAnchor.add(loadingCard.mesh);
 
   // ================= 2. 世界空间目标聚焦标签与指引光点 =================
   const focusTag = makeCanvasPlane(720, 128, 0.56, 0.10, 970);
@@ -600,6 +607,54 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     transitionDome.visible = enabled && transitionAlpha > 0.005;
   }
 
+  function setLoadingBanner({ visible = false, stage = '', title = '', subtitle = '' } = {}) {
+    loadingCard.mesh.visible = Boolean(visible && enabled);
+    if (!visible) return;
+    const { ctx, canvas, texture } = loadingCard;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    roundRect(ctx, 14, 14, w - 28, h - 28, 32);
+    ctx.fillStyle = 'rgba(10, 15, 22, 0.86)';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(244, 206, 132, 0.72)';
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    if (stage) {
+      ctx.fillStyle = '#f0c87c';
+      ctx.font = '600 26px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText(stage, w / 2, 38);
+    }
+    ctx.fillStyle = '#fff9ee';
+    ctx.font = '700 44px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillText(title || '正在跃迁场景…', w / 2, 86);
+
+    ctx.fillStyle = 'rgba(222, 232, 242, 0.88)';
+    ctx.font = '500 26px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillText(subtitle || '请保持佩戴头显，即将无缝进入下一场景…', w / 2, 168);
+    ctx.textAlign = 'left';
+    texture.needsUpdate = true;
+  }
+
+  function setTheme(nextTheme) {
+    isLight = nextTheme === 'light';
+    missionDirty = true;
+  }
+
+  function attachToScene(targetScene) {
+    if (!targetScene || targetScene === currentScene) return;
+    currentScene?.remove(root);
+    targetScene.add(root);
+    currentScene = targetScene;
+    hudInitialized = false;
+    closeMenu();
+    setFocus({});
+    setDialogue({ visible: false });
+  }
+
   function update(dt, xrCamera, timeSec = 0) {
     if (!enabled || !xrCamera) return;
     if (missionDirty) drawMission();
@@ -683,6 +738,9 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     triggerMenuClick,
     setVignette,
     setTransition,
+    setLoadingBanner,
+    setTheme,
+    attachToScene,
     update
   };
 }

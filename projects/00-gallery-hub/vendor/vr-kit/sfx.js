@@ -814,6 +814,31 @@ export class ArchiveSFX {
       this._tone(f, { type: 'sine', start: st, attack: 0.008, duration: 0.92, peak: 0.075, detune: det });
     }
   }
+  setSuspended(paused) {
+    if (!this.ctx) return;
+    if (paused) {
+      if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+    } else {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    }
+  }
+
+  dispose() {
+    if (this.ambientNodes) {
+      for (const node of this.ambientNodes) {
+        try { node.stop?.(); } catch {}
+        try { node.disconnect?.(); } catch {}
+      }
+      this.ambientNodes = null;
+    }
+    if (this.master) {
+      try { this.master.disconnect(); } catch {}
+    }
+    if (this.ctx) {
+      try { this.ctx.close(); } catch {}
+      this.ctx = null;
+    }
+  }
 }
 
 /**

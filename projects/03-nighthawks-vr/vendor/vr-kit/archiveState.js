@@ -266,6 +266,7 @@ export function bootstrapArchiveContext({ isHub = false, config = null } = {}) {
   const fromChapter = params.get('from') || '';
   const justRestored = params.get('justRestored') || '';
   const fromVR = params.get('vr') === '1';
+  const autoPlay = params.get('autoplay') === '1' || fromVR || Boolean(fromChapter) || Boolean(params.get('hub'));
   const hubParam = params.get('hub');
   const incoming = decodeStateParam(params.get('state'));
 
@@ -312,8 +313,22 @@ export function bootstrapArchiveContext({ isHub = false, config = null } = {}) {
     fromChapter,
     justRestored,
     fromVR,
+    autoPlay,
     hubOrigin: isHub ? currentHubUrl : getRememberedHubOrigin(config)
   };
+}
+
+export const CHAPTER_MODULE_PATHS = {
+  bedroom: 'src/room.js',
+  golconda: 'src/game.js',
+  nighthawks: 'src/game.js'
+};
+
+export function buildChapterModuleUrl(chapterId, config = null) {
+  const base = resolveChapterOrigin(chapterId, config);
+  const rel = CHAPTER_MODULE_PATHS[chapterId];
+  if (!rel) throw new Error(`Unknown chapter module: ${chapterId}`);
+  return new URL(rel, base).toString();
 }
 
 export function resolveChapterOrigin(chapterId, config = null) {
@@ -331,22 +346,24 @@ export function resolveChapterOrigin(chapterId, config = null) {
   return `${window.location.protocol}//${window.location.hostname}:${port}/`;
 }
 
-export function buildChapterJumpUrl(chapterId, state, { vr = false, config = null } = {}) {
+export function buildChapterJumpUrl(chapterId, state, { vr = false, autoplay = true, config = null } = {}) {
   const base = resolveChapterOrigin(chapterId, config);
   const url = new URL(base);
   url.searchParams.set('hub', normalizeDirUrl(window.location.href));
   url.searchParams.set('state', encodeStateParam(state));
+  if (autoplay) url.searchParams.set('autoplay', '1');
   if (vr) url.searchParams.set('vr', '1');
   return url.toString();
 }
 
-export function buildHubReturnUrl({ fromChapter, justRestored = '', state = null, vr = false, config = null } = {}) {
+export function buildHubReturnUrl({ fromChapter, justRestored = '', state = null, vr = false, autoplay = true, config = null } = {}) {
   const currentState = state || loadState();
   const hubBase = getRememberedHubOrigin(config);
   const url = new URL(hubBase);
   if (fromChapter) url.searchParams.set('from', fromChapter);
   if (justRestored) url.searchParams.set('justRestored', justRestored);
   url.searchParams.set('state', encodeStateParam(currentState));
+  if (autoplay) url.searchParams.set('autoplay', '1');
   if (vr) url.searchParams.set('vr', '1');
   return url.toString();
 }
