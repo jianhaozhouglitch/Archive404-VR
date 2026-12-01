@@ -179,6 +179,54 @@ export function drawPlaque(ctx, chapter, restored, warmth = 0, unlocked = true, 
   }
 }
 
+function createPortraitPlaqueCanvas() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 360;
+  const ctx = canvas.getContext('2d');
+  const w = 512, h = 360;
+
+  // 与前三幅画暖木展厅展签完全统一的版式与配色
+  ctx.fillStyle = '#f5ebd8';
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#c6a575';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, w - 20, h - 20);
+
+  // 顶部档案编号
+  ctx.fillStyle = '#755e44';
+  ctx.font = '600 22px "Microsoft YaHei", sans-serif';
+  ctx.fillText('ARCHIVE 404 · IV', 38, 60);
+
+  // 细分割线
+  ctx.fillStyle = '#c79744';
+  ctx.fillRect(38, 78, 92, 3);
+
+  // 作品名称
+  ctx.fillStyle = '#2f2419';
+  ctx.font = '600 32px "Songti SC", "SimSun", Georgia, serif';
+  ctx.fillText('作品：The Blue Veil', 36, 134);
+  ctx.font = '600 30px "Songti SC", "SimSun", serif';
+  ctx.fillText('（蓝色面纱）', 36, 178);
+
+  // 作者署名
+  ctx.fillStyle = '#755e44';
+  ctx.font = '400 24px "Microsoft YaHei", sans-serif';
+  ctx.fillText('作者：埃德蒙·查尔斯·塔贝尔', 38, 232);
+
+  // 底部暖金状态胶囊
+  ctx.fillStyle = 'rgba(199, 151, 68, 0.18)';
+  ctx.fillRect(38, 268, 434, 52);
+  ctx.fillStyle = '#9a6d22';
+  ctx.font = '600 21px "Microsoft YaHei", sans-serif';
+  ctx.fillText('✦ 核心记忆 · 终章珍藏显影', 52, 302);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return { canvas, ctx, tex };
+}
+
 export const TRUTH_INSCRIPTION_TEXT =
   '揭晓真相！前三幅画，正是画家年轻时与妻子在美术馆约会看展时共同欣赏过的作品。即便疾病抹去了他的大部分记忆，可在他的潜意识深处，构筑精神家园的蓝本，仍全部源于他们共同的艺术回忆与爱意。';
 
@@ -656,7 +704,9 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
     group.position.copy(place.pos);
     group.rotation.y = place.rotY;
 
-    const pw = 2.48, ph = 1.86;
+    // 严格贴合《夜游者》原作 1024×676 宽画幅比例，避免画面横向压缩
+    const pw = ch.id === 'nighthawks' ? 2.68 : 2.48;
+    const ph = ch.id === 'nighthawks' ? 1.77 : 1.86;
     const shaderMat = createPaintingShaderMaterial(paintingTexMap[ch.id], ch.accentHex);
     const canvasMesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), shaderMat);
     canvasMesh.position.z = 0.045;
@@ -756,6 +806,21 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
   pfRight.position.x = portraitW / 2 + 0.035;
   pfGroup.add(pfTop, pfBot, pfLeft, pfRight);
   northGroup.add(pfGroup);
+
+  // 与前三幅画完全一致的美术馆展签铭牌（挂于肖像画框右侧，随显影渐显）
+  const portraitPlaqueData = createPortraitPlaqueCanvas();
+  const portraitPlaqueMat = new THREE.MeshStandardMaterial({
+    map: portraitPlaqueData.tex,
+    roughness: 0.45,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0
+  });
+  const portraitPlaqueMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.015), portraitPlaqueMat);
+  portraitPlaqueMesh.name = 'portrait-plaque';
+  portraitPlaqueMesh.position.set(portraitW / 2 + 0.44, -0.84, 0.018);
+  portraitPlaqueMesh.visible = false;
+  northGroup.add(portraitPlaqueMesh);
 
   // 画作下方可点击「揭晓真相！」说明牌（点击进入全黑“修复完成”场景）
   const inscriptionData = createInscriptionCanvas();
@@ -1002,6 +1067,8 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
     slots,
     portraitMat,
     portraitFrameMat,
+    portraitPlaqueMat,
+    portraitPlaqueMesh,
     inscriptionMat,
     inscriptionMesh,
     inscriptionData,

@@ -134,6 +134,8 @@ export async function startGallery() {
   env.pedestalRoot.position.y = THREE.MathUtils.lerp(-1.25, 0, pedestalRise);
   env.portraitMat.uniforms.uReveal.value = portraitReveal;
   env.portraitFrameMat.opacity = portraitReveal;
+  env.portraitPlaqueMat.opacity = portraitReveal;
+  env.portraitPlaqueMesh.visible = portraitReveal > 0.005;
   env.inscriptionMat.opacity = inscriptionFade;
   env.portraitSpot.intensity = portraitReveal * 5.2;
 
@@ -1241,6 +1243,8 @@ export async function startGallery() {
 
     env.portraitMat.uniforms.uReveal.value = 0;
     env.portraitFrameMat.opacity = 0;
+    env.portraitPlaqueMat.opacity = 0;
+    env.portraitPlaqueMesh.visible = false;
     env.inscriptionMat.opacity = 0;
     env.portraitSpot.intensity = 0;
 
@@ -1878,7 +1882,10 @@ export async function startGallery() {
       portraitReveal = THREE.MathUtils.damp(portraitReveal, 1, 0.55, dt);
       env.portraitMat.uniforms.uReveal.value = portraitReveal;
       env.portraitMat.uniforms.uTime.value = timeSec;
-      env.portraitFrameMat.opacity = clamp((portraitReveal - 0.15) / 0.85, 0, 1);
+      const frameAlpha = clamp((portraitReveal - 0.15) / 0.85, 0, 1);
+      env.portraitFrameMat.opacity = frameAlpha;
+      env.portraitPlaqueMat.opacity = frameAlpha;
+      env.portraitPlaqueMesh.visible = frameAlpha > 0.005;
       env.portraitSpot.intensity = portraitReveal * 5.2;
       if (portraitReveal > 0.48) {
         inscriptionFade = THREE.MathUtils.damp(inscriptionFade, 1, 1.05, dt);

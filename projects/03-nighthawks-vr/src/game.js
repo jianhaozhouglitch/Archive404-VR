@@ -374,7 +374,7 @@ export async function mountInVRHost({
     company: spot('company', woman, [0, 1.44, 0], '陪她一会儿', 0.52, 2.8),
     left: spot('left', hands.left, [0, 0, 0], '握住她的左手', 0.22, 2.4),
     right: spot('right', hands.right, [0, 0, 0], '握住她的右手', 0.22, 2.4),
-    ring: spot('ring', ring, [0, 0.032, 0], '收起素圈银戒指', 0.26, 2.5)
+    ring: spot('ring', ring, [0, 0.082, 0], '收起素圈银戒指', 0.26, 2.5)
   };
 
   let focus = null;
@@ -578,6 +578,7 @@ export async function mountInVRHost({
         door.rotation.y = doorYaw + doorTurn * (1 - Math.cos(doorProgress * Math.PI)) / 2;
       }
       if (step === 'pouring') pour(dt);
+      if (ring.visible) ring.userData.update?.(dt, timeSec);
     } else if (!leaving) {
       endTimer += dt;
       spatialUI.setTransition(clamp((endTimer - 0.9) / 1.6, 0, 1), '#e8a855', '#173832');
@@ -1190,7 +1191,7 @@ export async function startGame() {
     company: spot('company', woman, [0, 1.44, 0], '陪她一会儿', 0.52, 2.8),
     left: spot('left', hands.left, [0, 0, 0], '握住她的左手', 0.22, 2.4),
     right: spot('right', hands.right, [0, 0, 0], '握住她的右手', 0.22, 2.4),
-    ring: spot('ring', ring, [0, 0.032, 0], '收起素圈银戒指', 0.26, 2.5)
+    ring: spot('ring', ring, [0, 0.082, 0], '收起素圈银戒指', 0.26, 2.5)
   };
   sceneReady = true;
 
@@ -1349,6 +1350,7 @@ export async function startGame() {
         door.rotation.y = doorYaw + doorTurn * (1 - Math.cos(doorProgress * Math.PI)) / 2;
       }
       if (step === 'pouring') pour(dt);
+      if (ring?.visible) ring.userData.update?.(dt, timeSec);
     } else if (mode === 'end') {
       endTimer += dt;
       if (xr.isPresenting()) {

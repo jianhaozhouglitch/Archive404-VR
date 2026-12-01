@@ -153,6 +153,12 @@
 - **放大《夜游者》银戒指建模**：在 [03-nighthawks-vr/src/models.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/models.js) 的 `makeRing()` 中将戒指按 `2.6×` 等比放大（外径约 `7.64 cm × 8.24 cm`、高 `2.55 cm`，底面 `min.y = 0.0011 m` 紧贴吧台不穿模、不与咖啡杯碟重叠），同时优化银质与宝石自发光质感并同步微调 [03-nighthawks-vr/src/game.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/game.js) 的拾取判定中心与半径，使戒指在深夜酒馆与 VR 中清晰易见、易拾取。
 - **去掉全黑结局场景提示音**：移除 [gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js) 启动时的结局语音预加载及 `enterEndingBlackScene()` 中的 `playRepairCompleteVoice()` / 断联提示音调用，切入结局时静默淡出背景音乐，同时完整保留原有全黑画面（「修复完成」+「致爱，于遗忘的尽头」+ 延迟显现的「重新开始修复」按钮）。
 
+#### 13. 《蓝色面纱》展签、替换《夜游者》原作画、移除多余副标题及银戒指倾斜悬浮淡绿光效（2026-12-01 19:57）
+- **新增《The Blue Veil（蓝色面纱）》展签**：在 [architecture.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/architecture.js) 为暖木展厅第四面主墙的动态妻子肖像右侧添加与前三幅画同尺寸（`0.46m × 0.32m`）、同版式（`512 × 360` 暖木金边卡片）的美术馆展签，标注「作品：The Blue Veil（蓝色面纱）」与「作者：埃德蒙·查尔斯·塔贝尔」，并在 [gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js) 同步随肖像显影淡入及重置隐藏。
+- **替换第三幅画《夜游者》展厅画面为原作版本**：将用户提供的爱德华·霍珀《夜游者》原作（`1024×676`）替换写入 [nighthawks.jpg](file:///e:/Archieve404VR/projects/00-gallery-hub/assets/nighthawks.jpg)，并在 [architecture.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/architecture.js) 将第三幅画框等比调整为 `2.68m × 1.77m` 以贴合原作宽画幅比例，避免画面拉伸压缩。
+- **去除《夜游者》过场画面「· 最后一杯咖啡」字样**：清理 [03-nighthawks-vr/index.html](file:///e:/Archieve404VR/projects/03-nighthawks-vr/index.html) 封面主标题及 [index.html](file:///e:/Archieve404VR/index.html) 卡片标题，统一显示为简洁的「夜游者」。
+- **升级《夜游者》银戒指倾斜悬浮旋转与淡绿色游戏道具提示光效**：重构 [03-nighthawks-vr/src/models.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/models.js) 的 `makeRing()` 并接入 [03-nighthawks-vr/src/game.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/game.js)（VR 热挂载与桌面独立双模式同步驱动）：戒指以倾斜姿态（`pitch ≈ 33°`、`roll ≈ 16°`）悬浮在距吧台桌面约 `5 cm` 处上下轻盈起伏并持续自转，叠加淡绿色柔光光晕（Billboard Sprite）、淡绿色局部 `PointLight`、吧台表面双层淡绿呼吸/扩散脉冲光环及 22 颗螺旋上升淡绿星尘光点，同时将交互焦点高度同步校准至悬浮中心。
+
 ---
 
 ## 三、关键里程碑与提交记录汇总
@@ -170,7 +176,8 @@
 | 2026-12-01 17:21 | `534a487` | 在 VR 主控菜单新增「重置记忆进度（无需刷新）」原地重置功能，暖木展厅无需刷新即可重玩 | 7 个文件（+158 / -12 行） |
 | 2026-12-01 17:52 | `4493de5` | 暖木展厅换装动态妻子肖像《微风中的蓝纱》、添加可点击揭晓真相文字、锁定三画防误触及全黑「修复完成」语音尾声 | 15 个文件（+915 / -87 行） |
 | 2026-12-01 18:29 | `b6ba378` | 已通关画作即时锁定、《戈尔康达》模糊→清晰八音盒与人物粒子消散、暖木展厅咖啡票信物修复及尾声副标题 | 17 个文件（+765 / -95 行） |
-| 2026-12-01 18:56 | `HEAD` | 修复白色展厅彩云残留 Bug、清除各场景「独立子项目」文案、放大《夜游者》戒指建模并取消黑屏结局提示音 | 12 个文件 |
+| 2026-12-01 18:56 | `8220eb6` | 修复白色展厅彩云残留 Bug、清除各场景「独立子项目」文案、放大《夜游者》戒指建模并取消黑屏结局提示音 | 12 个文件（+111 / -79 行） |
+| 2026-12-01 19:57 | `HEAD` | 新增《蓝色面纱》同款展签、替换《夜游者》展厅原作画、移除过场多余副标题及银戒指倾斜悬浮旋转与淡绿色提示光效 | 8 个文件 |
 
 ---
 

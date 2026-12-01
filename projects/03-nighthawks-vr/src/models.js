@@ -131,27 +131,192 @@ export function makePot() {
   return bake(g);
 }
 
+function makeSoftGreenGlowTexture(size = 128, coreAlpha = 0.85) {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0.0, `rgba(215, 255, 232, ${coreAlpha})`);
+  grad.addColorStop(0.28, `rgba(148, 245, 192, ${coreAlpha * 0.56})`);
+  grad.addColorStop(0.62, `rgba(102, 224, 160, ${coreAlpha * 0.18})`);
+  grad.addColorStop(1.0, 'rgba(84, 210, 145, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  return tex;
+}
+
 export function makeRing() {
-  const g = new T.Group();
-  g.name = 'Silver keepsake';
-  // 放大至 2.6×（外径约 7.7 cm），确保在深夜吧台光照与 VR 视距下清晰醒目且底面稳贴吧台 y=0
+  const root = new T.Group();
+  root.name = 'Silver keepsake';
+
+  // 1) 放大至 2.6× 的银戒指本体（烘焙后独立居中，便于倾斜旋转）
+  const body = new T.Group();
   const s = 2.6;
   const ringSilver = mat(0xf4eee2, 0.16, 0.42, {
-    emissive: 0x454036,
-    emissiveIntensity: 0.42
-  });
-  const ringStone = mat(0x88d4c2, 0.12, 0.18, {
-    emissive: 0x2e6f60,
+    emissive: 0x3b5847,
     emissiveIntensity: 0.48
   });
-  torus(g, ringSilver, 0.0125 * s, 0.0022 * s, 0, 0.0025 * s, 0);
-  oval(g, ringSilver, [0, 0.0045 * s, 0.012 * s], [0.0055 * s, 0.0035 * s, 0.005 * s]);
-  const stone = piece(g, new T.OctahedronGeometry(0.0046 * s), ringStone, 0, 0.007 * s, 0.012 * s);
+  const ringStone = mat(0x9af2c8, 0.1, 0.16, {
+    emissive: 0x42ad7b,
+    emissiveIntensity: 0.72
+  });
+  torus(body, ringSilver, 0.0125 * s, 0.0022 * s, 0, 0.0025 * s, 0);
+  oval(body, ringSilver, [0, 0.0045 * s, 0.012 * s], [0.0055 * s, 0.0035 * s, 0.005 * s]);
+  const stone = piece(body, new T.OctahedronGeometry(0.0046 * s), ringStone, 0, 0.007 * s, 0.012 * s);
   stone.scale.set(1.04, 0.7, 1.02);
   for (const x of [-0.004 * s, 0.004 * s]) {
-    oval(g, ringSilver, [x, 0.006 * s, 0.012 * s], [0.001 * s, 0.0018 * s, 0.001 * s]);
+    oval(body, ringSilver, [x, 0.006 * s, 0.012 * s], [0.001 * s, 0.0018 * s, 0.001 * s]);
   }
-  return bake(g);
+  bake(body);
+  // 将戒指几何中心移回局部原点，旋转时围绕中心优雅自转
+  body.position.set(0, -0.011, 0);
+
+  // 2) 倾斜悬浮与旋转结构：倾斜下沿离吧台桌面约 4.5~5.5 cm 清晰悬空（中心 y=0.082m）
+  const baseHoverY = 0.082;
+  const spinPivot = new T.Group();
+  spinPivot.position.set(0, baseHoverY, 0);
+  const tiltPivot = new T.Group();
+  tiltPivot.rotation.set(0.58, 0, 0.28);
+  tiltPivot.add(body);
+  spinPivot.add(tiltPivot);
+  root.add(spinPivot);
+
+  // 3) 淡绿色游戏道具提示光效：柔和光晕 + 点光源 + 桌面脉冲光环 + 上升微光粒子
+  const haloTex = makeSoftGreenGlowTexture(128, 0.78);
+  const haloMat = new T.SpriteMaterial({
+    map: haloTex,
+    color: 0xb6ffd8,
+    transparent: true,
+    opacity: 0.56,
+    blending: T.AdditiveBlending,
+    depthWrite: false
+  });
+  const haloSprite = new T.Sprite(haloMat);
+  haloSprite.scale.set(0.22, 0.22, 1);
+  haloSprite.renderOrder = 2;
+  spinPivot.add(haloSprite);
+
+  const ringLight = new T.PointLight(0x96f7be, 0.62, 0.78, 1.8);
+  ringLight.position.set(0, 0.005, 0);
+  spinPivot.add(ringLight);
+
+  // 桌面淡绿色基础光环 + 扩散脉冲波纹（强化 5 cm 悬浮高度感与可拾取提示）
+  const innerRingMat = new T.MeshBasicMaterial({
+    color: 0x9ef8c8,
+    transparent: true,
+    opacity: 0.44,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide
+  });
+  const innerRing = new T.Mesh(new T.RingGeometry(0.036, 0.044, 48), innerRingMat);
+  innerRing.rotation.x = -Math.PI / 2;
+  innerRing.position.y = 0.004;
+  innerRing.renderOrder = 2;
+  root.add(innerRing);
+
+  const pulseRingMat = new T.MeshBasicMaterial({
+    color: 0x80f2b4,
+    transparent: true,
+    opacity: 0.46,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    side: T.DoubleSide
+  });
+  const pulseRing = new T.Mesh(new T.RingGeometry(0.043, 0.051, 48), pulseRingMat);
+  pulseRing.rotation.x = -Math.PI / 2;
+  pulseRing.position.y = 0.005;
+  pulseRing.renderOrder = 2;
+  root.add(pulseRing);
+
+  // 22 颗缓慢螺旋上升的淡绿色星尘光点
+  const moteCount = 22;
+  const motePos = new Float32Array(moteCount * 3);
+  const moteCol = new Float32Array(moteCount * 3);
+  const moteSeeds = new Float32Array(moteCount * 4); // phase, radius, angle, speed
+  const cA = new T.Color(0xc6ffe0);
+  const cB = new T.Color(0x78eca8);
+  const tmpC = new T.Color();
+  for (let i = 0; i < moteCount; i++) {
+    moteSeeds[i * 4] = i / moteCount;
+    moteSeeds[i * 4 + 1] = 0.026 + (i % 5) * 0.011;
+    moteSeeds[i * 4 + 2] = i * 2.39996;
+    moteSeeds[i * 4 + 3] = 0.34 + (i % 4) * 0.07;
+    tmpC.copy(cA).lerp(cB, (i % 7) / 6);
+    moteCol[i * 3] = tmpC.r;
+    moteCol[i * 3 + 1] = tmpC.g;
+    moteCol[i * 3 + 2] = tmpC.b;
+  }
+  const moteGeo = new T.BufferGeometry();
+  moteGeo.setAttribute('position', new T.BufferAttribute(motePos, 3));
+  moteGeo.setAttribute('color', new T.BufferAttribute(moteCol, 3));
+  const moteTex = makeSoftGreenGlowTexture(64, 0.95);
+  const moteMat = new T.PointsMaterial({
+    size: 0.016,
+    map: moteTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.78,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    sizeAttenuation: true
+  });
+  const motes = new T.Points(moteGeo, moteMat);
+  motes.frustumCulled = false;
+  motes.renderOrder = 3;
+  root.add(motes);
+
+  let localTime = 0;
+  function updateEffect(dt = 0.016, timeSec = null) {
+    localTime = timeSec !== null ? timeSec : localTime + dt;
+    const t = localTime;
+
+    // 5 cm 悬浮微幅上下起伏 + 倾斜优雅自转
+    spinPivot.position.y = baseHoverY + Math.sin(t * 2.3) * 0.006;
+    spinPivot.rotation.y = t * 1.15;
+    tiltPivot.rotation.x = 0.58 + Math.sin(t * 1.45) * 0.06;
+    tiltPivot.rotation.z = 0.28 + Math.cos(t * 1.15) * 0.05;
+
+    // 光晕与点光源柔和呼吸
+    const breath = 0.5 + 0.5 * Math.sin(t * 2.6);
+    const haloScale = 0.205 + breath * 0.036;
+    haloSprite.scale.set(haloScale, haloScale, 1);
+    haloMat.opacity = 0.44 + breath * 0.22;
+    ringLight.intensity = 0.48 + breath * 0.28;
+
+    // 桌面淡绿光环呼吸 + 周期扩散波纹
+    innerRingMat.opacity = 0.32 + breath * 0.22;
+    const innerScale = 0.96 + breath * 0.08;
+    innerRing.scale.set(innerScale, innerScale, 1);
+
+    const pulsePhase = (t * 0.54) % 1;
+    const pulseScale = 0.88 + pulsePhase * 1.05;
+    pulseRing.scale.set(pulseScale, pulseScale, 1);
+    pulseRingMat.opacity = Math.sin(pulsePhase * Math.PI) * (1 - pulsePhase * 0.45) * 0.54;
+
+    // 上升螺旋微光星尘粒子
+    for (let i = 0; i < moteCount; i++) {
+      const p = (moteSeeds[i * 4] + t * moteSeeds[i * 4 + 3]) % 1;
+      const r = moteSeeds[i * 4 + 1] * (1.06 - p * 0.28);
+      const ang = moteSeeds[i * 4 + 2] + t * 0.85 + p * 1.6;
+      motePos[i * 3] = Math.cos(ang) * r;
+      motePos[i * 3 + 1] = 0.008 + p * 0.135;
+      motePos[i * 3 + 2] = Math.sin(ang) * r;
+    }
+    moteGeo.attributes.position.needsUpdate = true;
+  }
+
+  // 初始化第一帧姿态与粒子坐标
+  updateEffect(0, 0);
+  root.userData.update = updateEffect;
+  root.userData.ringBody = body;
+  root.userData.spinPivot = spinPivot;
+  return root;
 }
 
 function makeAgedWoodPaintTexture() {
