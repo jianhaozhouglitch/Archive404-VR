@@ -222,6 +222,7 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
 
   // ================= 内部状态与脏检查 =================
   let enabled = false;
+  let missionVisible = true;
   let hudInitialized = false;
   let missionState = { title: '第404号档案馆 · VR', mission: '', sub: '', hint: 'Y / B 键菜单' };
   let missionDirty = true;
@@ -526,10 +527,16 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
       transitionDome.visible = false;
       hudInitialized = false;
     } else {
+      missionCard.mesh.visible = missionVisible;
       missionDirty = true;
       dialogueDirty = true;
       menuDirty = true;
     }
+  }
+
+  function setMissionVisible(flag) {
+    missionVisible = Boolean(flag);
+    missionCard.mesh.visible = missionVisible;
   }
 
   function setMission({ title, mission, sub, hint } = {}) {
@@ -811,6 +818,7 @@ export function createSpatialVRUI({ scene, theme = 'dark' }) {
     root,
     setEnabled,
     isEnabled: () => enabled,
+    setMissionVisible,
     setMission,
     setDialogue,
     showToast,

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#eef2f6">
+  <meta name="theme-color" content="#000000">
   <link rel="icon" href="data:,">
-  <title>第404号档案馆 VR · 主展厅</title>
+  <title>《第404号档案馆》VR · 主展厅</title>
   <link rel="stylesheet" href="./src/style.css">
   <style>
     .subproject-strip {
@@ -13,24 +13,45 @@
       flex-wrap: wrap;
       gap: 8px;
       justify-content: center;
-      margin: 14px 0 8px;
+      margin: 10px 0 6px;
     }
     .sp-badge {
       font-size: 12px;
-      padding: 5px 11px;
+      padding: 4px 10px;
       border-radius: 999px;
       text-decoration: none;
       border: 1px solid rgba(90, 114, 138, 0.28);
       background: rgba(255, 255, 255, 0.72);
       color: #2c3e50;
-      transition: transform 0.15s ease, background 0.15s ease;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
     }
     .sp-badge:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.95); }
     .sp-badge.online { border-color: rgba(45, 148, 96, 0.45); color: #196b42; background: rgba(235, 250, 242, 0.9); }
     .sp-badge.offline { border-color: rgba(196, 98, 56, 0.42); color: #9a4522; background: rgba(255, 243, 236, 0.9); }
+
+    body.prologue-black .sp-badge {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(226, 232, 240, 0.72);
+    }
+    body.prologue-black .sp-badge:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+    }
+    body.prologue-black .sp-badge.online {
+      border-color: rgba(118, 206, 158, 0.34);
+      color: rgba(164, 228, 192, 0.84);
+      background: rgba(34, 88, 60, 0.22);
+    }
+    body.prologue-black .sp-badge.offline {
+      border-color: rgba(224, 138, 98, 0.32);
+      color: rgba(234, 168, 134, 0.82);
+      background: rgba(112, 54, 28, 0.22);
+    }
+
     .quest-link-row {
-      margin-top: 10px;
-      font-size: 13px;
+      margin-top: 8px;
+      font-size: 12px;
       display: flex;
       gap: 14px;
       justify-content: center;
@@ -42,8 +63,16 @@
       border: none;
       text-decoration: underline;
       cursor: pointer;
-      font-size: 13px;
+      font-size: 12px;
       padding: 0;
+    }
+    body.prologue-black .quest-link-row a,
+    body.prologue-black .quest-link-row button {
+      color: rgba(196, 208, 222, 0.62);
+    }
+    body.prologue-black .quest-link-row a:hover,
+    body.prologue-black .quest-link-row button:hover {
+      color: rgba(242, 220, 174, 0.94);
     }
   </style>
   <script>
@@ -63,36 +92,47 @@
     }
   </script>
 </head>
-<body>
+<body class="prologue-black">
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      if (q.get('from') || q.get('autoplay') === '1') {
+        document.body.classList.remove('prologue-black');
+        var mt = document.querySelector('meta[name="theme-color"]');
+        if (mt) mt.setAttribute('content', '#eef2f6');
+      }
+    })();
+  </script>
   <canvas id="view" tabindex="-1" aria-label="第404号档案馆第一人称与 VR 视角"></canvas>
   <div id="atmosphere" aria-hidden="true"></div>
 
   <main id="cover" class="overlay">
     <div class="cover-inner">
-      <div class="series-tag">ARCHIVE 404 VR · 主展厅枢纽（独立子项目架构）</div>
-      <h1>第404号档案馆</h1>
-      <p class="lead" id="coverLead">
-        一位 76 岁的老画家确诊阿尔茨海默症晚期。潜入他的纯白潜意识画廊，伸手贴合噪点或扣动 VR 手柄扳机，跃迁至三幅画各自的独立 VR 子项目中抢救核心记忆。
-      </p>
-      <p id="statusLine" class="status-line" role="status">正在连接潜意识记忆画廊…</p>
+      <h1 id="coverTitle">《第404号档案馆》</h1>
+      <p class="prologue-role" id="coverRole">你是：档案馆记忆修复员</p>
+      <p class="lead prologue-story" id="coverLead">故事背景：一位76岁的老画家确诊阿尔茨海默症晚期。在意识彻底消散前，他委托“第404号档案馆”将自己一生中最珍贵的记忆封存进潜意识中。但随着生命体征的衰弱，他的记忆殿堂出现了裂痕。你的任务是潜入他逐渐坍塌的潜意识记忆画廊，在系统彻底格式化前，抢救出那段即将被永久抹除的核心记忆。</p>
 
-      <div class="subproject-strip" id="subprojectStatus" aria-label="独立画作子项目服务状态"></div>
-
-      <div class="action-row">
-        <button id="vrBtn" class="primary" hidden>进入 VR 头显模式</button>
-        <button id="enterBtn" class="primary" disabled>进入记忆画廊（桌面）</button>
+      <div class="action-row prologue-actions">
+        <button id="enterBtn" class="primary" disabled>开始修复</button>
+        <button id="vrBtn" class="ghost" hidden>进入 VR 头显模式</button>
         <button id="resetCoverBtn" class="ghost" hidden>重置记忆进度</button>
       </div>
-      <div class="xr-note" id="xrNote"></div>
-      <div class="quest-link-row">
-        <a href="./quest-setup.html">Meta Quest 头显连接与 4 端口联调诊断页 →</a>
-        <button id="simVrBtn" type="button">在桌面预览 3D 空间 VR HUD (V)</button>
-      </div>
-      <div class="controls-bar">
-        <span>Quest 左摇杆移动 · 右摇杆转向</span>
-        <span>扳机 / 伸手贴掌入画</span>
-        <span>左手 Y / 右手 B 呼出 3D VR 菜单</span>
-        <span>桌面 <kbd>WASD</kbd> + 拖拽 + <kbd>E</kbd></span>
+
+      <p id="statusLine" class="status-line" role="status">正在连接潜意识记忆画廊…</p>
+
+      <div class="prologue-meta">
+        <div class="xr-note" id="xrNote"></div>
+        <div class="subproject-strip" id="subprojectStatus" aria-label="独立画作子项目服务状态"></div>
+        <div class="quest-link-row">
+          <a href="./quest-setup.html">Meta Quest 头显连接与 4 端口联调诊断页 →</a>
+          <button id="simVrBtn" type="button">在桌面预览 3D 空间 VR HUD (V)</button>
+        </div>
+        <div class="controls-bar">
+          <span>Quest 左摇杆移动 · 右摇杆转向</span>
+          <span>扳机 / 伸手贴掌入画</span>
+          <span>左手 Y / 右手 B 呼出 3D VR 菜单</span>
+          <span>桌面 <kbd>WASD</kbd> + 拖拽 + <kbd>E</kbd></span>
+        </div>
       </div>
     </div>
   </main>

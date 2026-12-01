@@ -49,6 +49,8 @@ export function createXRRig({
     sprintSpeed,
     enableFlight,
     flightSpeed,
+    allowTurn: true,
+    allowMenu: true,
     onMoveDelta,
     onFlyDelta,
     onInteractRay,
@@ -454,8 +456,8 @@ export function createXRRig({
         if (bSecondary) menuBtnNow = true;
         if (profile.enableFlight && bPrimary) verticalInput += 1;
       } else if (side === 'right') {
-        // 菜单打开期间锁定右摇杆转向，防止误转导致菜单偏到侧面或背面！
-        if (!menuCurrentlyOpen) {
+        // 菜单打开或序幕期间锁定右摇杆转向，防止误转导致菜单/序幕偏到侧面或背面！
+        if (!menuCurrentlyOpen && profile.allowTurn !== false) {
           if (prefs.turnMode === 'smooth') {
             if (Math.abs(ax) > 0.18) {
               playerRig.rotation.y -= ax * 1.65 * dt;
@@ -482,7 +484,7 @@ export function createXRRig({
     playerRig.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
 
-    if (menuBtnNow && !prevMenuPressed && menuBtnCooldown <= 0) {
+    if (profile.allowMenu !== false && menuBtnNow && !prevMenuPressed && menuBtnCooldown <= 0) {
       menuBtnCooldown = 0.35;
       const isOpen = spatialUI?.toggleMenu(camera);
       pulseHaptics('both', 0.25, 22);

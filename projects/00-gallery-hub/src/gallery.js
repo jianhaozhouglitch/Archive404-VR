@@ -22,6 +22,7 @@ import {
 import { buildGalleryEnvironment, drawPlaque } from './architecture.js';
 import { createPaintSwirlSystem } from './shaders.js';
 import { GalleryAudio } from './audio.js';
+import { PROLOGUE_COPY, createPrologueScene } from './prologue.js';
 import { bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { createXRRig } from '../vendor/vr-kit/xrRig.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
@@ -47,11 +48,15 @@ export async function startGallery() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
 
+  const shouldSkipPrologue = Boolean(fromChapter || autoPlay);
   const galleryScene = new THREE.Scene();
-  let activeScene = galleryScene;
+  const prologue = createPrologueScene({
+    onStartRepair: () => beginWhiteGalleryFromPrologue(true)
+  });
+  let activeScene = shouldSkipPrologue ? galleryScene : prologue.scene;
 
   const playerRig = new THREE.Group();
-  galleryScene.add(playerRig);
+  activeScene.add(playerRig);
 
   const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.05, 120);
   camera.rotation.order = 'YXZ';
@@ -70,7 +75,7 @@ export async function startGallery() {
   resize();
   window.addEventListener('resize', resize);
 
-  el('statusLine').textContent = '正在加载四幅记忆油画与 VR 美术馆空间…';
+  el('statusLine').textContent = '正在准备白色展厅…';
   const textureLoader = new THREE.TextureLoader();
   const env = await buildGalleryEnvironment(galleryScene, textureLoader);
   const paintSwirl = createPaintSwirlSystem(galleryScene);
@@ -78,7 +83,13 @@ export async function startGallery() {
   audio.setMuted(Boolean(state.muted), false);
   bindButtonClicks(audio);
 
-  const spatialUI = createSpatialVRUI({ scene: galleryScene, theme: 'light' });
+  const spatialUI = createSpatialVRUI({ scene: activeScene, theme: 'light' });
+  if (!shouldSkipPrologue) {
+    spatialUI.setMissionVisible(false);
+    document.body.classList.add('prologue-black');
+  } else {
+    document.body.classList.remove('prologue-black');
+  }
 
   // 初始化各画作修复视觉态
   for (const p of env.paintings) {
@@ -109,7 +120,7 @@ export async function startGallery() {
   env.inscriptionMat.opacity = inscriptionFade;
   env.portraitSpot.intensity = portraitReveal * 5.2;
 
-  if (warmth > 0.5) {
+  if (warmth > 0.5 && shouldSkipPrologue) {
     document.body.classList.add('warm');
   }
 
@@ -146,10 +157,16 @@ export async function startGallery() {
     camera.rotation.y = yaw;
     camera.rotation.x = pitch;
   }
-  placePlayerForEntry(fromChapter);
+  if (shouldSkipPrologue) {
+    placePlayerForEntry(fromChapter);
+  } else {
+    playerRig.position.set(0, 0, 0);
+    playerRig.rotation.set(0, 0, 0);
+    camera.rotation.set(0, 0, 0);
+  }
 
   // ================= 状态变量 =================
-  let mode = 'cover'; // cover | play | pause | portal | loadingChapter | subproject | epilogueEnd
+  let mode = shouldSkipPrologue ? 'cover' : 'prologue'; // prologue | cover | play | pause | portal | loadingChapter | subproject | epilogueEnd
   let toastTimer = 0;
   let activeFocus = null;
   let portalState = null;
@@ -308,18 +325,26 @@ export async function startGallery() {
     const count = getRestoredCount(state);
     if (fromChapter && CHAPTER_MAP[fromChapter]) {
       const ch = CHAPTER_MAP[fromChapter];
+      if (el('coverRole')) el('coverRole').hidden = true;
       el('coverLead').textContent = justRestored
         ? `你已从独立子项目《${ch.title}》返回第404号档案馆，记忆信物「${ch.relicName}」已同步归档。`
         : `已从独立子项目《${ch.title}》返回第404号档案馆。`;
       el('enterBtn').textContent = '回到记忆画廊（桌面）';
       el('statusLine').textContent = `当前修复进度：${count} / 3`;
-    } else if (count > 0) {
-      el('enterBtn').textContent = isAllRestored(state) ? '步入暖木美术馆' : '继续修复记忆';
-      el('statusLine').textContent = `已检测到同步进度：${count} / 3 幅画作已修复`;
-      el('resetCoverBtn').hidden = false;
     } else {
-      el('enterBtn').textContent = '进入记忆画廊（桌面）';
-      el('statusLine').textContent = '心电监护信号稳定 · 全程不断开 VR 的 4 独立子项目架构已就绪';
+      if (el('coverTitle')) el('coverTitle').textContent = PROLOGUE_COPY.title;
+      if (el('coverRole')) {
+        el('coverRole').hidden = false;
+        el('coverRole').textContent = PROLOGUE_COPY.role;
+      }
+      el('coverLead').textContent = PROLOGUE_COPY.story;
+      el('enterBtn').textContent = PROLOGUE_COPY.button;
+      if (count > 0) {
+        el('statusLine').textContent = `已检测到历史修复进度：${count} / 3 幅画作已修复`;
+        el('resetCoverBtn').hidden = false;
+      } else {
+        el('statusLine').textContent = '';
+      }
     }
     el('enterBtn').disabled = false;
   }
@@ -388,7 +413,33 @@ export async function startGallery() {
     spatialUI.setDialogue({ visible: true, speaker, text, tip: '扣动扳机键 / 按 A 继续' });
   }
 
-  // ================= ★ VR 内无缝热挂载独立子项目（不退出 VR、无过渡页！） =================
+  // ================= ★ 全黑开场序幕 & VR 内无缝热挂载独立子项目 =================
+  function applyPrologueXRProfile() {
+    xr.setProfile({
+      floorY: 0,
+      desktopEyeHeight: 1.62,
+      moveSpeed: 0,
+      sprintSpeed: 0,
+      enableFlight: false,
+      allowTurn: false,
+      allowMenu: false,
+      onMoveDelta: null,
+      onFlyDelta: null,
+      onInteractRay: ray => {
+        if (mode === 'prologue') {
+          prologue.handleRaySelect(ray);
+        }
+      },
+      onAdvanceDialogue: () => {
+        if (mode === 'prologue') {
+          beginWhiteGalleryFromPrologue(true);
+        }
+      },
+      onMenuToggle: null,
+      onProximityTouch: null
+    });
+  }
+
   function applyGalleryXRProfile() {
     xr.setProfile({
       floorY: 0,
@@ -396,6 +447,8 @@ export async function startGallery() {
       moveSpeed: 2.05,
       sprintSpeed: 3.4,
       enableFlight: false,
+      allowTurn: true,
+      allowMenu: true,
       onMoveDelta: (dx, dz) => {
         if (mode === 'play') movePlayer(dx, dz);
       },
@@ -531,6 +584,7 @@ export async function startGallery() {
     galleryScene.add(playerRig);
     spatialUI.attachToScene(galleryScene);
     spatialUI.setTheme('light');
+    spatialUI.setMissionVisible(true);
     activeScene = galleryScene;
 
     state = loadState();
@@ -924,7 +978,7 @@ export async function startGallery() {
   // ================= WebXR 挂载 =================
   const xr = createXRRig({
     renderer,
-    scene: galleryScene,
+    scene: activeScene,
     playerRig,
     camera,
     spatialUI,
@@ -938,8 +992,26 @@ export async function startGallery() {
     vrPrefs: state.vrPrefs,
     onSessionChange: presenting => {
       if (presenting) {
+        if (mode === 'prologue') {
+          prologue.scene.add(playerRig);
+          spatialUI.attachToScene(prologue.scene);
+          spatialUI.setMissionVisible(false);
+          activeScene = prologue.scene;
+          prologue.setPanelVisible(true);
+          prologue.resetPlacement();
+          applyPrologueXRProfile();
+          el('cover').hidden = true;
+          el('cover').classList.remove('fading-out');
+          return;
+        }
         if (mode === 'cover' || mode === 'pause') {
+          document.body.classList.remove('prologue-black');
           enterPlayMode(true);
+        } else if (mode === 'play') {
+          document.body.classList.remove('prologue-black');
+          el('hud').hidden = true;
+          el('cover').hidden = true;
+          el('cover').classList.remove('fading-out');
         }
         rebuildVRMenu();
         showToast('已进入全程不断开 VR 模式 · 贴掌入画将无缝加载各独立子项目', 4.5);
@@ -948,11 +1020,23 @@ export async function startGallery() {
         if (mountedChapter) {
           returnFromMountedChapter({ fromChapter: mountedChapter.chapterId, justRestored: false });
         }
+        if (mode === 'prologue') {
+          prologue.setPanelVisible(false);
+          el('cover').hidden = false;
+          el('cover').classList.remove('fading-out');
+          document.body.classList.add('prologue-black');
+        } else {
+          el('hud').hidden = mode !== 'play';
+        }
         resize();
       }
     }
   });
-  applyGalleryXRProfile();
+  if (mode === 'prologue') {
+    applyPrologueXRProfile();
+  } else {
+    applyGalleryXRProfile();
+  }
   xr.consumeEarlySessionGranted();
 
   xr.detectSupport().then(supported => {
@@ -960,7 +1044,7 @@ export async function startGallery() {
       el('vrBtn').hidden = false;
       el('hudVrBtn').hidden = false;
       el('pauseVrBtn').hidden = false;
-      if (fromVR) {
+      if (fromVR && fromChapter) {
         el('vrBtn').textContent = '继续 VR 头显模式（推荐）';
         el('vrBtn').classList.remove('ghost');
         el('vrBtn').classList.add('primary');
@@ -979,13 +1063,74 @@ export async function startGallery() {
   rebuildVRMenu();
   probeSubprojects();
 
-  // ================= 游玩 / 暂停 / 按钮事件 =================
-  function enterPlayMode(fromXR = false) {
+  // ================= 序幕跳转白色展厅 / 游玩 / 暂停 / 按钮事件 =================
+  let prologueTransitioning = false;
+  function beginWhiteGalleryFromPrologue(fromXR = xr.isPresenting()) {
+    if (mode !== 'prologue' || prologueTransitioning) return;
+    prologueTransitioning = true;
+
+    audio.unlock();
+    audio.playUiClick();
+    prologue.setPanelVisible(false);
+
+    // 切换至纯白展厅场景并挂载玩家 Rig 与 3D 空间 UI
+    galleryScene.add(playerRig);
+    spatialUI.attachToScene(galleryScene);
+    spatialUI.setTheme('light');
+    spatialUI.setMissionVisible(true);
+    activeScene = galleryScene;
+
+    const { rigPos, yaw, pitch } = getEntryPose(fromChapter);
+    xr.recenterRig(rigPos, yaw);
+    if (!fromXR) camera.rotation.x = pitch;
+    playerRig.updateMatrixWorld(true);
+    if (fromXR) renderer.xr.updateCamera?.(camera);
+    camera.updateMatrixWorld(true);
+
+    applyGalleryXRProfile();
+    if (warmth > 0.5) {
+      document.body.classList.add('warm');
+    }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', warmth > 0.5 ? '#f2e4cc' : '#eef2f6');
+
+    if (fromXR) {
+      document.body.classList.remove('prologue-black');
+      xr.pulseHaptics('both', 0.34, 52);
+      fadeColorA = '#10161e';
+      fadeColorB = '#000000';
+      fadeOpenAlpha = 1;
+      spatialUI.setTransition(1, fadeColorA, fadeColorB);
+      el('cover').hidden = true;
+      el('cover').classList.remove('fading-out');
+      enterPlayMode(true);
+      rebuildVRMenu();
+    } else {
+      const coverEl = el('cover');
+      // 淡出期间保持纯黑样式不变，避免文字/背景跳色，实现纯黑平滑溶入纯白展厅
+      coverEl.classList.add('fading-out');
+      enterPlayMode(false, { keepCoverForFade: true });
+      setTimeout(() => {
+        if (mode !== 'prologue') {
+          coverEl.hidden = true;
+          coverEl.classList.remove('fading-out');
+          document.body.classList.remove('prologue-black');
+        }
+      }, 860);
+    }
+
+    prologueTransitioning = false;
+  }
+
+  function enterPlayMode(fromXR = false, { keepCoverForFade = false } = {}) {
     const wasPaused = mode === 'pause';
     audio.unlock();
     if (wasPaused) audio.playPause(false);
     mode = 'play';
-    el('cover').hidden = true;
+    if (!keepCoverForFade) {
+      el('cover').hidden = true;
+      el('cover').classList.remove('fading-out');
+    }
     el('pauseModal').hidden = true;
     el('epilogueEndModal').hidden = true;
     el('hud').hidden = fromXR;
@@ -1013,11 +1158,13 @@ export async function startGallery() {
     }
   }
 
-  // 如果是从子项目跳转返回（非等待点击 VR 按钮的情况），自动跳过封面页直接回到展厅！
-  if (xr.isPresenting()) {
-    enterPlayMode(true);
-  } else if (autoPlay && !fromVR) {
-    enterPlayMode(false);
+  // 如果是从子项目跳转返回（非等待点击 VR 按钮的情况），自动跳过序幕与封面页直接回到展厅！
+  if (shouldSkipPrologue) {
+    if (xr.isPresenting()) {
+      enterPlayMode(true);
+    } else if (autoPlay && !fromVR) {
+      enterPlayMode(false);
+    }
   }
 
   function pauseGame() {
@@ -1047,7 +1194,7 @@ export async function startGallery() {
     updateAudioButtonLabels();
   }
 
-  el('enterBtn').onclick = () => enterPlayMode(false);
+  el('enterBtn').onclick = () => (mode === 'prologue' ? beginWhiteGalleryFromPrologue(false) : enterPlayMode(false));
   el('resumeBtn').onclick = () => enterPlayMode(false);
   el('muteBtn').onclick = toggleMute;
   el('pauseMuteBtn').onclick = toggleMute;
@@ -1055,7 +1202,11 @@ export async function startGallery() {
   el('hudVrBtn').onclick = () => xr.toggleVR();
   el('pauseVrBtn').onclick = () => xr.toggleVR();
   el('simVrBtn')?.addEventListener('click', () => {
-    enterPlayMode(false);
+    if (mode === 'prologue') {
+      beginWhiteGalleryFromPrologue(false);
+    } else {
+      enterPlayMode(false);
+    }
     const active = xr.toggleSimPreview();
     if (active) {
       rebuildVRMenu();
@@ -1119,7 +1270,7 @@ export async function startGallery() {
       el('stats').hidden = !el('stats').hidden;
       return;
     }
-    if (event.code === 'KeyM' && !event.repeat && mode !== 'cover') {
+    if (event.code === 'KeyM' && !event.repeat && mode !== 'cover' && mode !== 'prologue') {
       toggleMute();
       return;
     }
@@ -1175,6 +1326,20 @@ export async function startGallery() {
     if (fadeOpenAlpha > 0) {
       fadeOpenAlpha = Math.max(0, fadeOpenAlpha - dt * 1.45);
       spatialUI.setTransition(fadeOpenAlpha, fadeColorA, fadeColorB);
+    }
+
+    // 分支 0：全黑开场序幕（桌面全黑 + VR 360° 全黑空间悬浮序幕与「开始修复」按钮）
+    if (mode === 'prologue') {
+      const xrRay = xr.update(dt, timeSec);
+      if (xr.isPresenting()) {
+        const res = prologue.update(dt, camera, xrRay);
+        if (res.hoverChanged && res.isHoveringButton) {
+          xr.pulseHaptics('right', 0.14, 14);
+        }
+        xr.highlightPrimaryRay(res.isHoveringButton ? res.hitDistance : null, res.isHoveringButton);
+      }
+      renderer.render(activeScene, camera);
+      return;
     }
 
     // 分支 A：正在 VR 内无缝加载远程独立子项目（维持 72fps 3D 穹顶渲染不掉帧！）
