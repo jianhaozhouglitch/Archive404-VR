@@ -139,6 +139,14 @@
 - **暖木展厅三画锁定防误触**：在 [archiveState.js](file:///e:/Archieve404VR/packages/vr-kit/archiveState.js) 中，当三幅画全部修复进入暖木展厅后，全通道锁定 3 个画作子项目入口不可再进入（防止尾声误触离开），仅在通过菜单重置记忆进度后重新解锁。
 - **全黑「修复完成」尾声与中文语音提示**：新增 [ending.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/ending.js)、桌面 `#endingOverlay` 及预合成离线普通话语音 [repair-complete-voice.wav](file:///e:/Archieve404VR/projects/00-gallery-hub/assets/repair-complete-voice.wav)（兼备 Web Speech API 兜底）。点击照片下方文字后，在桌面与 VR 内平滑切入纯黑场景显示「修复完成」，同步播放清晰的语音提示「修复流程完毕，神经链接断开」，并支持在黑屏尾声中无需刷新直接重新开始或呼出 VR 菜单重置。
 
+#### 11. 已通关画作即时锁定、《戈尔康达》八音盒与粒子消散、暖木展厅咖啡票信物修复及尾声副标题（2026-12-01 18:29）
+- **已通关画作即时锁定防误触**：升级 [archiveState.js](file:///e:/Archieve404VR/packages/vr-kit/archiveState.js) 的 `isChapterUnlocked`，每修复完一幅画返回白色展厅后即刻锁定该已游玩画作（全程任意时刻仅开放当前下一幅待修复画作，杜绝误触重进），并通过菜单重置进度后重新开放。
+- **《戈尔康达》八音盒音画升级**：
+  - 在 [sfx.js](file:///e:/Archieve404VR/packages/vr-kit/sfx.js) 新增《戈尔康达》专属八音盒引擎：探索期经 `840 Hz` 低通滤波、微走音抖动与随机停顿，呈现**断断续续、略显模糊**的失真记忆听感；找到真身显现咖啡票瞬间，调用 `setGolcondaMusicBoxClear(true)` 放开 `9600 Hz` 滤波与金属钢片泛音，转为**清澈连贯**的八音盒圆舞曲。
+  - 在 [02-golconda-vr/src/game.js](file:///e:/Archieve404VR/projects/02-golconda-vr/src/game.js) 新增 `createBowlerParticleSystem`（VR 热挂载与桌面独立模式双端同步），扣动扳机/点选空中礼帽绅士时，人物瞬间化作按身形着色的 3D 粒子云向四周 360° 飘散（真身更绽放暖金粒子流）。
+- **暖木展厅第二个信物修复**：在 [architecture.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/architecture.js) 保留第一件「黄铜旧钥匙」与第三件「素圈银戒指」不变，将第二个展槽模型替换为双面高清复古 3D **`Phillies 咖啡票`**（`createRelicCoffeeTicket`）并统一各处信物名称显示。
+- **全黑「修复完成」场景新增副标题**：在 VR 端 [ending.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/ending.js) 与桌面端 [index.html](file:///e:/Archieve404VR/projects/00-gallery-hub/index.html) / [style.css](file:///e:/Archieve404VR/projects/00-gallery-hub/src/style.css) 的全黑「修复完成」下方增添暖金色衬线副标题 **`致爱，于遗忘的尽头`**。
+
 ---
 
 ## 三、关键里程碑与提交记录汇总
@@ -154,7 +162,8 @@
 | 2026-12-01 16:37 | `0345f17` | 调大白色展厅心跳音效、新增三幅画严格顺序解锁限制与通关返回展厅指引 | 16 个文件（+487 / -83 行） |
 | 2026-12-01 17:02 | `6d44a21` | 将 VR 3D 空间 HUD 与 4 子项目桌面 HUD 提示器统一移至视角左下角并精确面向眼部 | 10 个文件（+184 / -119 行） |
 | 2026-12-01 17:21 | `534a487` | 在 VR 主控菜单新增「重置记忆进度（无需刷新）」原地重置功能，暖木展厅无需刷新即可重玩 | 7 个文件（+158 / -12 行） |
-| 2026-12-01 17:48 | `HEAD` | 暖木展厅换装动态妻子肖像《微风中的蓝纱》、添加可点击揭晓真相文字、锁定三画防误触及全黑「修复完成」语音尾声 | 15 个文件 |
+| 2026-12-01 17:52 | `4493de5` | 暖木展厅换装动态妻子肖像《微风中的蓝纱》、添加可点击揭晓真相文字、锁定三画防误触及全黑「修复完成」语音尾声 | 15 个文件（+915 / -87 行） |
+| 2026-12-01 18:29 | `HEAD` | 已通关画作即时锁定、《戈尔康达》模糊→清晰八音盒与人物粒子消散、暖木展厅咖啡票信物修复及尾声副标题 | 17 个文件 |
 
 ---
 

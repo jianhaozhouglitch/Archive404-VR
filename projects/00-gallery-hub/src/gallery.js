@@ -385,9 +385,11 @@ export async function startGallery() {
       const restored = Boolean(state.restored[chapterId]);
       btn.classList.toggle('locked', !unlocked);
       btn.textContent = unlocked
-        ? `子项目 ${ch.roman} · 《${ch.title}》${restored ? '（已修复）' : '（当前可进入）'}`
+        ? `子项目 ${ch.roman} · 《${ch.title}》（当前可进入）`
         : allRestored
         ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
+        : restored
+        ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（已修复锁定）`
         : `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
     }
 
@@ -909,7 +911,7 @@ export async function startGallery() {
     xr.pulseHaptics('both', 0.55, 70);
     refreshHUD();
 
-    const slotNames = { key: '黄铜旧钥匙', musicbox: '卡带式八音盒机芯', ring: '素圈银戒指' };
+    const slotNames = { key: '黄铜旧钥匙', musicbox: 'Phillies 咖啡票', ring: '素圈银戒指' };
     showToast(`已将「${slotNames[slot.id]}」放入中央展台凹槽（${placedNow}/3）`, 3.0);
 
     if (isAllRelicsPlaced(state)) {
@@ -979,6 +981,8 @@ export async function startGallery() {
             distance: hit.distance,
             label: allRestored
               ? `🔒 《${ch.title}》已修复锁定（暖木展厅防误触）`
+              : restored
+              ? `🔒 《${ch.title}》已修复锁定 · 请前往《${reqTitle}》`
               : `🔒 尚未解锁 · 请先修复《${reqTitle}》`
           };
         } else {
@@ -1293,11 +1297,11 @@ export async function startGallery() {
       if (!unlocked) {
         return isAllRestored(state)
           ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
+          : restored
+          ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（已修复锁定）`
           : `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
       }
-      return restored
-        ? `重访子项目 ${ch.roman} · 《${ch.title}》（已修复）`
-        : `进入子项目 ${ch.roman} · 《${ch.title}》`;
+      return `进入子项目 ${ch.roman} · 《${ch.title}》`;
     };
     spatialUI.setMenuConfig({
       title: '第404号档案馆 · VR 主控菜单',

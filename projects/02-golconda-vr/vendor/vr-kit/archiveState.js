@@ -45,7 +45,7 @@ export const CHAPTERS = [
     stageLabel: '第二阶段 · 中年迷惘期',
     wall: 'south',
     relicId: 'musicbox',
-    relicName: '卡带式八音盒机芯',
+    relicName: 'Phillies 咖啡票',
     relicDesc: '无数圆顶礼帽绅士悬浮在城市上空，唯有微光指引归途。',
     paintingPath: './assets/golconda.jpg',
     httpPort: DEFAULT_PORTS.golconda.http,
@@ -85,7 +85,10 @@ export function getChapterPrerequisite(chapterId) {
 }
 
 export function isChapterUnlocked(state, chapterId) {
-  // 游玩完前三个场景进入暖木展厅尾声后，锁定全部三幅画作防止误触再次进入
+  // 已通关修复的场景立即锁定防止误触，且进入暖木展厅后全部三幅均锁定
+  if (state?.restored?.[chapterId]) {
+    return false;
+  }
   if (state?.restored?.bedroom && state?.restored?.golconda && state?.restored?.nighthawks) {
     return false;
   }
@@ -109,6 +112,12 @@ export function getChapterLockReason(state, chapterId) {
   if (!target || isChapterUnlocked(state, chapterId)) return '';
   if (state?.restored?.bedroom && state?.restored?.golconda && state?.restored?.nighthawks) {
     return '已进入暖木展厅尾声，三幅画作已锁定防止误触（如需重玩请在菜单重置记忆进度）。';
+  }
+  if (state?.restored?.[chapterId]) {
+    const next = getNextPlayableChapter(state);
+    return next
+      ? `《${target.title}》已修复并锁定（防误触），请走近点击下一幅《${next.title}》继续修复。`
+      : `《${target.title}》已修复并锁定（防误触）。`;
   }
   const next = getNextPlayableChapter(state);
   const prereq = getChapterPrerequisite(chapterId);

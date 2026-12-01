@@ -23,6 +23,13 @@ export class ArchiveSFX {
     this.ambientNodes = null;
     this.ambientGain = null;
     this.ambientFilter = null;
+    this.mbFilter = null;
+    this.mbGain = null;
+    this.mbTimer = null;
+    this.mbClear = false;
+    this.mbStep = 0;
+    this.mbBurstLeft = 3;
+    this.disposed = false;
   }
 
   unlock() {
@@ -317,6 +324,145 @@ export class ArchiveSFX {
       hum.start();
       this.cafeHumGain = humGain;
       this.ambientNodes.push(hum);
+    }
+
+    // 《戈尔康达》老旧八音盒：初始断断续续、低通模糊，找到咖啡票后瞬间转为清晰连贯
+    if (this.profile === 'golconda') {
+      this._startGolcondaMusicBox();
+    }
+  }
+
+  _startGolcondaMusicBox() {
+    if (!this.ctx || this.mbFilter || this.disposed) return;
+    this.mbFilter = this.ctx.createBiquadFilter();
+    this.mbFilter.type = 'lowpass';
+    this.mbFilter.frequency.value = this.mbClear ? 9600 : 840;
+    this.mbFilter.Q.value = this.mbClear ? 0.6 : 1.5;
+
+    this.mbGain = this.ctx.createGain();
+    this.mbGain.gain.value = this.mbClear ? 1.08 : 0.72;
+
+    this.mbFilter.connect(this.mbGain);
+    this.mbGain.connect(this.master);
+    this.mbGain.connect(this.reverbIn);
+
+    this.mbStep = 0;
+    this.mbBurstLeft = 3;
+    this._scheduleGolcondaMusicBox(420);
+  }
+
+  _playGolcondaMusicBoxNote(freq, clear) {
+    if (!this.ctx || !this.mbFilter || this.disposed) return;
+    const now = this.ctx.currentTime;
+    const detune = clear ? 0 : (Math.random() - 0.5) * 44;
+    const fadedDrop = !clear && Math.random() < 0.22;
+    const peak = clear ? 0.095 : fadedDrop ? 0.028 : 0.068;
+    const attack = clear ? 0.005 : 0.022;
+    const duration = clear ? 1.42 : 0.72;
+
+    const osc1 = this.ctx.createOscillator();
+    const g1 = this.ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
+    if (detune) osc1.detune.setValueAtTime(detune, now);
+    g1.gain.setValueAtTime(0.0001, now);
+    g1.gain.linearRampToValueAtTime(peak, now + attack);
+    g1.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc1.connect(g1);
+    g1.connect(this.mbFilter);
+    osc1.start(now);
+    osc1.stop(now + duration + 0.04);
+
+    // 清晰态叠加晶莹八度泛音与钢片瞬态泛音；模糊态仅保留极微弱二次泛音
+    const osc2 = this.ctx.createOscillator();
+    const g2 = this.ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2.0, now);
+    if (detune) osc2.detune.setValueAtTime(detune * 1.15, now);
+    const overPeak = clear ? peak * 0.38 : peak * 0.12;
+    const overDur = clear ? 0.68 : 0.26;
+    g2.gain.setValueAtTime(0.0001, now);
+    g2.gain.linearRampToValueAtTime(overPeak, now + (clear ? 0.004 : 0.018));
+    g2.gain.exponentialRampToValueAtTime(0.0001, now + overDur);
+    osc2.connect(g2);
+    g2.connect(this.mbFilter);
+    osc2.start(now);
+    osc2.stop(now + overDur + 0.03);
+
+    if (clear) {
+      const tine = this.ctx.createOscillator();
+      const gt = this.ctx.createGain();
+      tine.type = 'sine';
+      tine.frequency.setValueAtTime(freq * 3.01, now);
+      gt.gain.setValueAtTime(0.0001, now);
+      gt.gain.linearRampToValueAtTime(peak * 0.16, now + 0.003);
+      gt.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      tine.connect(gt);
+      gt.connect(this.mbFilter);
+      tine.start(now);
+      tine.stop(now + 0.28);
+    }
+  }
+
+  _scheduleGolcondaMusicBox(delayMs = 400) {
+    if (this.mbTimer) {
+      clearTimeout(this.mbTimer);
+      this.mbTimer = null;
+    }
+    if (this.disposed || this.profile !== 'golconda') return;
+
+    const waltz = [
+      587.33, 739.99, 880.0, 987.77,
+      880.0, 739.99, 659.25, 587.33,
+      493.88, 587.33, 739.99, 880.0,
+      783.99, 739.99, 659.25, 587.33
+    ];
+
+    this.mbTimer = setTimeout(() => {
+      this.mbTimer = null;
+      if (this.disposed) return;
+      if (!this.ctx || this.ctx.state !== 'running') {
+        this._scheduleGolcondaMusicBox(360);
+        return;
+      }
+
+      const idx = this.mbStep % waltz.length;
+      const freq = waltz[idx];
+      this.mbStep++;
+      this._playGolcondaMusicBoxNote(freq, this.mbClear);
+
+      let nextDelay;
+      if (this.mbClear) {
+        // 找到咖啡票后：连贯、平稳、清澈的圆舞曲节拍
+        nextDelay = idx % 8 === 7 ? 500 : 355;
+      } else {
+        // 未找到前：断断续续、偶有卡顿停顿的模糊记忆片段
+        this.mbBurstLeft--;
+        if (this.mbBurstLeft <= 0) {
+          this.mbBurstLeft = 2 + Math.floor(Math.random() * 4);
+          nextDelay = 1350 + Math.random() * 1450;
+        } else {
+          nextDelay = 420 + Math.random() * 240;
+        }
+      }
+      this._scheduleGolcondaMusicBox(nextDelay);
+    }, delayMs);
+  }
+
+  /**
+   * 切换《戈尔康达》八音盒清晰度：false = 断断续续且模糊；true = 清晰清脆连贯
+   */
+  setGolcondaMusicBoxClear(clear = true) {
+    this.mbClear = Boolean(clear);
+    if (this.ctx && this.mbFilter && this.mbGain) {
+      const now = this.ctx.currentTime;
+      this.mbFilter.frequency.setTargetAtTime(this.mbClear ? 9600 : 840, now, 0.35);
+      this.mbFilter.Q.setTargetAtTime(this.mbClear ? 0.6 : 1.5, now, 0.35);
+      this.mbGain.gain.setTargetAtTime(this.mbClear ? 1.08 : 0.72, now, 0.32);
+      if (this.mbClear) {
+        // 立刻打断模糊期的停顿空窗，迅速转为清脆连贯旋律
+        this._scheduleGolcondaMusicBox(120);
+      }
     }
   }
 
@@ -800,18 +946,16 @@ export class ArchiveSFX {
 
   playTicketCollect() {
     this.unlock();
-    // 纸质咖啡券清脆拿取声 + 温柔怀旧八音盒圆舞曲尾音 + 空间弹回
+    // 纸质咖啡票清脆拿取声 + 与清晰八音盒同调 (D大调) 的温柔和弦余韵
     this._noiseBurst({ start: 0, duration: 0.12, attack: 0.01, peak: 0.055, filterType: 'highpass', freq: 1900, q: 0.9, reverb: false });
-    const waltz = [
-      [587.33, 0.06, 6],
-      [739.99, 0.36, -8],
-      [880.0, 0.66, 5],
-      [783.99, 0.96, -10],
-      [659.25, 1.26, 6],
-      [587.33, 1.56, -5]
+    const shimmer = [
+      [587.33, 0.04],
+      [739.99, 0.11],
+      [880.0, 0.18],
+      [1174.66, 0.26]
     ];
-    for (const [f, st, det] of waltz) {
-      this._tone(f, { type: 'sine', start: st, attack: 0.008, duration: 0.92, peak: 0.075, detune: det });
+    for (const [f, st] of shimmer) {
+      this._tone(f, { type: 'sine', start: st, attack: 0.008, duration: 1.1, peak: 0.068 });
     }
   }
   setSuspended(paused) {
@@ -824,6 +968,19 @@ export class ArchiveSFX {
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.mbTimer) {
+      clearTimeout(this.mbTimer);
+      this.mbTimer = null;
+    }
+    if (this.mbFilter) {
+      try { this.mbFilter.disconnect(); } catch {}
+      this.mbFilter = null;
+    }
+    if (this.mbGain) {
+      try { this.mbGain.disconnect(); } catch {}
+      this.mbGain = null;
+    }
     if (this.ambientNodes) {
       for (const node of this.ambientNodes) {
         try { node.stop?.(); } catch {}

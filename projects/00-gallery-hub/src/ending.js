@@ -9,6 +9,7 @@ import * as THREE from 'three';
 
 export const ENDING_COPY = Object.freeze({
   title: '修复完成',
+  subtitle: '致爱，于遗忘的尽头',
   voiceSubtitle: '修复流程完毕，神经链接断开',
   restartButton: '重新开始修复'
 });
@@ -126,15 +127,20 @@ export function createEndingScene({ onRestart } = {}) {
 
     // 核心文字：「修复完成」
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 108px "Source Han Serif SC", "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif';
-    ctx.fillText(ENDING_COPY.title, w / 2, h * 0.42);
+    ctx.font = '700 104px "Source Han Serif SC", "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif';
+    ctx.fillText(ENDING_COPY.title, w / 2, h * 0.34);
+
+    // 副标题：「致爱，于遗忘的尽头」
+    ctx.fillStyle = '#e8cfa0';
+    ctx.font = '500 50px "Source Han Serif SC", "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif';
+    ctx.fillText(ENDING_COPY.subtitle, w / 2, h * 0.52);
 
     // 语音结束后温和显现重玩按钮，方便在 VR 中无需刷新即可重新游玩
     if (showRestartBtn) {
       const btnW = 390;
       const btnH = 88;
       const btnX = (w - btnW) / 2;
-      const btnY = Math.round(h * 0.67);
+      const btnY = Math.round(h * 0.71);
 
       roundRect(ctx, btnX, btnY, btnW, btnH, 12);
       ctx.fillStyle = hovered ? '#f3ce82' : 'rgba(255, 255, 255, 0.09)';

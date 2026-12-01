@@ -47,6 +47,178 @@ function makeTicket() {
   return mesh;
 }
 
+/**
+ * 浮空礼帽绅士被扳机/点击后向四周散开的 3D 粒子消散系统
+ */
+function createBowlerParticleSystem(scene) {
+  const spriteCanvas = document.createElement('canvas');
+  spriteCanvas.width = 64;
+  spriteCanvas.height = 64;
+  const g = spriteCanvas.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 3, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.82)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+
+  const spriteTex = new T.CanvasTexture(spriteCanvas);
+  spriteTex.colorSpace = T.SRGBColorSpace;
+
+  const bursts = [];
+  const cDarkCoat = new T.Color('#232a33');
+  const cSlate = new T.Color('#4c5d70');
+  const cSkyDust = new T.Color('#95b7d2');
+  const cIvory = new T.Color('#e6dfd0');
+  const cGoldBright = new T.Color('#ffe494');
+  const cGoldDeep = new T.Color('#e8a542');
+  const tmpColor = new T.Color();
+
+  function burst(figure, isReal = false) {
+    if (!figure) return;
+    figure.visible = false;
+
+    const count = isReal ? 240 : 165;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const velocities = new Float32Array(count * 3);
+
+    const cx = figure.position.x;
+    const cy = figure.position.y + 0.96;
+    const cz = figure.position.z;
+
+    for (let i = 0; i < count; i++) {
+      // 按礼帽绅士竖向身形轮廓分布初始粒子
+      const u = Math.random();
+      let ly;
+      let radialW;
+      if (u < 0.18) {
+        // 圆顶礼帽
+        ly = 0.68 + Math.random() * 0.28;
+        radialW = 0.22;
+        tmpColor.copy(isReal && Math.random() < 0.5 ? cGoldBright : cDarkCoat);
+      } else if (u < 0.30) {
+        // 脸庞与白领口
+        ly = 0.48 + Math.random() * 0.20;
+        radialW = 0.17;
+        tmpColor.copy(isReal ? cGoldBright : cIvory);
+      } else if (u < 0.74) {
+        // 深色大衣躯干
+        ly = -0.18 + Math.random() * 0.66;
+        radialW = 0.29;
+        const r = Math.random();
+        if (isReal && r < 0.65) tmpColor.copy(r < 0.35 ? cGoldBright : cGoldDeep);
+        else tmpColor.copy(r < 0.55 ? cDarkCoat : r < 0.85 ? cSlate : cSkyDust);
+      } else {
+        // 下摆与双腿
+        ly = -0.88 + Math.random() * 0.70;
+        radialW = 0.20;
+        tmpColor.copy(isReal && Math.random() < 0.45 ? cGoldDeep : cSlate);
+      }
+
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * radialW;
+      const ox = Math.cos(ang) * rad;
+      const oz = Math.sin(ang) * rad;
+
+      positions[i * 3] = cx + ox;
+      positions[i * 3 + 1] = cy + ly;
+      positions[i * 3 + 2] = cz + oz;
+
+      // 轻微明暗随机，呈现油画微尘层次
+      const shade = 0.86 + Math.random() * 0.28;
+      colors[i * 3] = Math.min(1, tmpColor.r * shade);
+      colors[i * 3 + 1] = Math.min(1, tmpColor.g * shade);
+      colors[i * 3 + 2] = Math.min(1, tmpColor.b * shade);
+
+      // 360° 全方向球形向外消散速度 + 柔和上浮微风
+      const theta = Math.random() * Math.PI * 2;
+      const elev = (Math.random() - 0.35) * Math.PI * 0.78;
+      const speed = (isReal ? 1.8 : 1.45) + Math.random() * (isReal ? 2.8 : 2.35);
+      const horiz = Math.cos(elev) * speed;
+      velocities[i * 3] = Math.cos(theta) * horiz;
+      velocities[i * 3 + 1] = Math.sin(elev) * speed + 0.42 + Math.random() * 0.55;
+      velocities[i * 3 + 2] = Math.sin(theta) * horiz;
+    }
+
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+
+    const baseSize = isReal ? 0.165 : 0.135;
+    const mat = new T.PointsMaterial({
+      size: baseSize,
+      map: spriteTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      sizeAttenuation: true,
+      blending: isReal ? T.AdditiveBlending : T.NormalBlending
+    });
+
+    const points = new T.Points(geo, mat);
+    points.frustumCulled = false;
+    scene.add(points);
+
+    bursts.push({
+      points,
+      geo,
+      mat,
+      positions,
+      velocities,
+      count,
+      age: 0,
+      duration: isReal ? 2.0 : 1.55,
+      baseSize
+    });
+  }
+
+  function update(dt) {
+    if (!bursts.length) return;
+    const drag = Math.exp(-1.55 * dt);
+    for (let bIdx = bursts.length - 1; bIdx >= 0; bIdx--) {
+      const b = bursts[bIdx];
+      b.age += dt;
+      const p = clamp(b.age / b.duration, 0, 1);
+      if (p >= 1) {
+        scene.remove(b.points);
+        b.geo.dispose();
+        b.mat.dispose();
+        bursts.splice(bIdx, 1);
+        continue;
+      }
+
+      const pos = b.positions;
+      const vel = b.velocities;
+      for (let i = 0; i < b.count; i++) {
+        const k = i * 3;
+        vel[k] *= drag;
+        vel[k + 1] = vel[k + 1] * drag + 0.12 * dt;
+        vel[k + 2] *= drag;
+        pos[k] += vel[k] * dt;
+        pos[k + 1] += vel[k + 1] * dt;
+        pos[k + 2] += vel[k + 2] * dt;
+      }
+      b.geo.attributes.position.needsUpdate = true;
+      b.mat.opacity = Math.pow(1 - p, 1.55) * 0.96;
+      b.mat.size = b.baseSize * (1 - p * 0.42);
+    }
+  }
+
+  function dispose() {
+    for (const b of bursts) {
+      scene.remove(b.points);
+      b.geo.dispose();
+      b.mat.dispose();
+    }
+    bursts.length = 0;
+    spriteTex.dispose();
+  }
+
+  return { burst, update, dispose };
+}
+
 function disposeSceneResources(scene, keepSet) {
   const toDispose = [];
   scene.traverse(obj => {
@@ -176,6 +348,8 @@ export async function mountInVRHost({
   subScene.add(ticket);
   ticket.visible = false;
 
+  const particles = createBowlerParticleSystem(subScene);
+
   const glint = new T.Mesh(new T.SphereGeometry(0.044, 12, 8), new T.MeshBasicMaterial({ color: 0xffda86 }));
   glint.position.set(0.216, 0.89, 0.04);
   flyers[real].figure.add(glint);
@@ -286,15 +460,18 @@ export async function mountInVRHost({
     const target = res.target;
     if (target === 'ticket') { collectTicket(); return; }
     target.gone = true;
-    target.fade = 1;
+    target.fade = 0;
+    const isTrueFind = target === flyers[real];
+    particles.burst(target.figure, isTrueFind);
     xr.pulseHaptics('both', 0.5, 50);
-    if (target === flyers[real]) {
+    if (isTrueFind) {
+      sfx.setGolcondaMusicBoxClear(true);
       sfx.playGolcondaTrueFind();
       phase = 'ticket';
       ticket.position.copy(target.figure.position);
       ticket.position.y += 1.18;
       ticket.visible = true;
-      spatialUI.showToast('找到了！他的身影散开，留下一张 Phillies 咖啡券，请收下！', 4.2);
+      spatialUI.showToast('找到了！八音盒旋律变得清晰，请收下 Phillies 咖啡票！', 4.2);
       syncSpatialHUD();
     } else {
       sfx.playBowlerVanish();
@@ -440,20 +617,10 @@ export async function mountInVRHost({
     for (let i = 0; i < flyers.length; i++) {
       const f = flyers[i];
       if (!f.figure.visible) continue;
-      if (f.gone && f.fade > 0) {
-        f.fade = Math.max(0, f.fade - dt * 0.85);
-        f.figure.traverse(o => {
-          if (o.isMesh) {
-            o.material.transparent = true;
-            o.material.depthWrite = false;
-            o.material.opacity = f.fade;
-          }
-        });
-        if (!f.fade) f.figure.visible = false;
-      }
-      f.figure.position.y = f.base.y + 0.21 * Math.sin(clock * 0.48 + i) + (f.gone ? (1 - f.fade) * 0.45 : 0);
+      f.figure.position.y = f.base.y + 0.21 * Math.sin(clock * 0.48 + i);
       f.figure.position.x = f.base.x + 0.22 * Math.sin(clock * 0.26 + i * 1.7);
     }
+    particles.update(dt);
 
     const headCam = xr.isPresenting() ? renderer.xr.getCamera(camera) : camera;
     headCam.getWorldPosition(headWorld);
@@ -499,6 +666,7 @@ export async function mountInVRHost({
     if (disposed) return;
     disposed = true;
     xr.clearHeldObjects();
+    particles.dispose();
     sfx.dispose();
     try { scan.dispose(); } catch {}
     try { spark.dispose(); } catch {}
@@ -553,7 +721,7 @@ export async function start() {
   let sceneReady = false;
   let frameDt = 0.016;
 
-  let fit = null, knight = null, ticket = null, atlas = null, flyers = [], real = 0, quality = null;
+  let fit = null, knight = null, ticket = null, atlas = null, flyers = [], real = 0, quality = null, particles = null;
   const ray = new T.Raycaster();
   const ndc = new T.Vector2();
   const keys = new Set();
@@ -736,18 +904,21 @@ export async function start() {
     const target = res.target;
     if (target === 'ticket') { collectTicket(); return; }
     target.gone = true;
-    target.fade = 1;
+    target.fade = 0;
+    const isTrueFind = target === flyers[real];
+    particles?.burst(target.figure, isTrueFind);
     xr.pulseHaptics('both', 0.5, 50);
-    if (target === flyers[real]) {
+    if (isTrueFind) {
+      sfx.setGolcondaMusicBoxClear(true);
       sfx.playGolcondaTrueFind();
       phase = 'ticket';
       ticket.position.copy(target.figure.position);
       ticket.position.y += 1.18;
       ticket.visible = true;
-      $('mission').textContent = '点选或伸手收下咖啡券，完成本关';
+      $('mission').textContent = '点选或伸手收下 Phillies 咖啡票，完成本关';
       $('count').textContent = '';
-      text('他的身影散开，留下一张印着 Phillies 的咖啡券。');
-      spatialUI.showToast('找到了！他的身影散开，留下一张 Phillies 咖啡券，请收下！', 4.2);
+      text('他的身影化作金光散开，八音盒旋律变得清晰，留下一张印着 Phillies 的咖啡票。');
+      spatialUI.showToast('找到了！八音盒旋律变得清晰，请收下 Phillies 咖啡票！', 4.2);
       syncSpatialHUD();
     } else {
       sfx.playBowlerVanish();
@@ -1005,6 +1176,7 @@ export async function start() {
   ticket = makeTicket();
   scene.add(ticket);
   ticket.visible = false;
+  particles = createBowlerParticleSystem(scene);
 
   const glint = new T.Mesh(new T.SphereGeometry(0.044, 12, 8), new T.MeshBasicMaterial({ color: 0xffda86 }));
   glint.position.set(0.216, 0.89, 0.04);
@@ -1147,20 +1319,10 @@ export async function start() {
     for (let i = 0; i < flyers.length; i++) {
       const f = flyers[i];
       if (!f.figure.visible) continue;
-      if (f.gone && mode === 'play' && f.fade > 0) {
-        f.fade = Math.max(0, f.fade - dt * 0.85);
-        f.figure.traverse(o => {
-          if (o.isMesh) {
-            o.material.transparent = true;
-            o.material.depthWrite = false;
-            o.material.opacity = f.fade;
-          }
-        });
-        if (!f.fade) f.figure.visible = false;
-      }
-      f.figure.position.y = f.base.y + 0.21 * Math.sin(clock * 0.48 + i) + (f.gone ? (1 - f.fade) * 0.45 : 0);
+      f.figure.position.y = f.base.y + 0.21 * Math.sin(clock * 0.48 + i);
       f.figure.position.x = f.base.x + 0.22 * Math.sin(clock * 0.26 + i * 1.7);
     }
+    particles?.update(dt);
 
     const headCam = xr.isPresenting() ? renderer.xr.getCamera(camera) : camera;
     headCam.getWorldPosition(headWorld);

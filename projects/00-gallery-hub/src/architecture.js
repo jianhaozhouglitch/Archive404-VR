@@ -161,8 +161,8 @@ export function drawPlaque(ctx, chapter, restored, warmth = 0, unlocked = true, 
     ctx.fillStyle = 'rgba(199, 151, 68, 0.18)';
     ctx.fillRect(38, 268, 434, 52);
     ctx.fillStyle = '#9a6d22';
-    ctx.font = '600 22px "Microsoft YaHei", sans-serif';
-    ctx.fillText(`✓ 已修复 · 信物：${chapter.relicName}`, 54, 302);
+    ctx.font = '600 21px "Microsoft YaHei", sans-serif';
+    ctx.fillText(`✓ 已修复锁定 · 信物：${chapter.relicName}`, 52, 302);
   } else if (!unlocked) {
     ctx.fillStyle = 'rgba(120, 134, 148, 0.14)';
     ctx.fillRect(38, 268, 434, 52);
@@ -312,59 +312,98 @@ function createRelicKey() {
   return g;
 }
 
-function createRelicMusicBox() {
+function createRelicCoffeeTicket() {
   const g = new THREE.Group();
-  const brass = new THREE.MeshStandardMaterial({
-    color: 0xd9ae62,
-    metalness: 0.74,
-    roughness: 0.26,
-    emissive: 0x4f350d,
-    emissiveIntensity: 0.24
-  });
-  const steel = new THREE.MeshStandardMaterial({
-    color: 0xd8dfe6,
-    metalness: 0.82,
-    roughness: 0.22
-  });
-  const darkBase = new THREE.MeshStandardMaterial({
-    color: 0x3b2c20,
-    roughness: 0.52,
-    metalness: 0.15
-  });
 
-  // 底座与卡带外壳轮廓
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.105), darkBase);
-  base.position.y = 0.009;
-  g.add(base);
+  // 绘制与《戈尔康达》一致的高清复古 Phillies 咖啡票纹理
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
 
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.006, 0.09), brass);
-  plate.position.y = 0.021;
-  g.add(plate);
+  // 温润复古纸面底色
+  ctx.fillStyle = '#e7d3a5';
+  ctx.fillRect(0, 0, 512, 256);
 
-  // 音筒滚轴
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.068, 22), brass);
-  drum.rotation.z = Math.PI / 2;
-  drum.position.set(-0.014, 0.045, -0.012);
-  g.add(drum);
-
-  // 金属音梳齿片
-  for (let i = 0; i < 9; i++) {
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.003, 0.036 - i * 0.0014), steel);
-    tooth.position.set(-0.044 + i * 0.0075, 0.031, 0.02);
-    g.add(tooth);
+  // 细腻纸质肌理
+  for (let i = 0; i < 420; i++) {
+    const x = ((i * 73) % 512);
+    const y = ((i * 137) % 256);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(128, 86, 44, 0.08)' : 'rgba(255, 250, 236, 0.12)';
+    ctx.fillRect(x, y, 3, 2);
   }
 
-  // 侧面小发条摇柄
-  const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.006, 16), brass);
-  gear.rotation.z = Math.PI / 2;
-  gear.position.set(0.046, 0.042, -0.01);
-  g.add(gear);
+  // 外双线复古咖啡券边框
+  ctx.strokeStyle = '#7f4730';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(14, 14, 484, 228);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(23, 23, 466, 210);
 
-  const crank = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.0035, 8, 20), brass);
-  crank.position.set(0.088, 0.042, -0.01);
-  g.add(crank);
+  // 左右装饰小半圆票口
+  ctx.fillStyle = '#7f4730';
+  ctx.beginPath();
+  ctx.arc(14, 128, 12, -Math.PI / 2, Math.PI / 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(498, 128, 12, Math.PI / 2, Math.PI * 1.5);
+  ctx.fill();
 
-  g.scale.setScalar(1.22);
+  // 主标题与咖啡券文案
+  ctx.fillStyle = '#4e2c18';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'italic 700 76px Georgia, "Times New Roman", serif';
+  ctx.fillText('Phillies', 256, 102);
+
+  ctx.fillStyle = '#7f4730';
+  ctx.fillRect(108, 148, 296, 2);
+
+  ctx.fillStyle = '#5a341e';
+  ctx.font = '700 24px Georgia, "Times New Roman", serif';
+  ctx.fillText('ONE CUP OF COFFEE', 256, 178);
+
+  ctx.fillStyle = 'rgba(104, 62, 34, 0.78)';
+  ctx.font = '600 17px "Microsoft YaHei", sans-serif';
+  ctx.fillText('ARCHIVE 404 · 记忆信物', 256, 212);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+
+  const faceMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.44,
+    metalness: 0.05,
+    emissive: 0x4b381d,
+    emissiveMap: tex,
+    emissiveIntensity: 0.36
+  });
+  const edgeMat = new THREE.MeshStandardMaterial({
+    color: 0xc9b07d,
+    roughness: 0.58,
+    metalness: 0.08
+  });
+
+  // 竖立微仰的双面 3D 咖啡票卡片，旋转悬浮于中央展槽正上方，任何角度清晰可见
+  const card = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.122, 0.008),
+    [edgeMat, edgeMat, edgeMat, edgeMat, faceMat, faceMat]
+  );
+  card.position.set(0, 0.072, 0);
+  card.rotation.x = -0.2;
+  g.add(card);
+
+  // 纤细古铜底座托条（与展台暖木质感呼应）
+  const standMat = new THREE.MeshStandardMaterial({
+    color: 0xd9ae62,
+    metalness: 0.72,
+    roughness: 0.3
+  });
+  const clip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.024), standMat);
+  clip.position.set(0, 0.01, 0.008);
+  g.add(clip);
+
   return g;
 }
 
@@ -782,10 +821,10 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
   pedTrim.position.y = 0.955;
   pedestalRoot.add(pedTrim);
 
-  // 三个信物凹槽（左：钥匙，中：八音盒，右：银戒指）
+  // 三个信物凹槽（左：黄铜旧钥匙，中：Phillies 咖啡票，右：素圈银戒指）
   const slotDefs = [
     { id: 'key', label: '放入黄铜旧钥匙', x: -0.48, model: createRelicKey(), color: '#ffd984' },
-    { id: 'musicbox', label: '放入卡带式八音盒机芯', x: 0, model: createRelicMusicBox(), color: '#ffe5b0' },
+    { id: 'musicbox', label: '放入 Phillies 咖啡票', x: 0, model: createRelicCoffeeTicket(), color: '#ffe5b0' },
     { id: 'ring', label: '放入素圈银戒指', x: 0.48, model: createRelicRing(), color: '#fff0d4' }
   ];
 
