@@ -23,10 +23,11 @@ import {
   resolveChapterOrigin,
   isStaticPathHosting
 } from '../vendor/vr-kit/archiveState.js';
-import { buildGalleryEnvironment, drawPlaque } from './architecture.js';
+import { buildGalleryEnvironment, drawPlaque, drawInscription } from './architecture.js';
 import { createPaintSwirlSystem } from './shaders.js';
 import { GalleryAudio } from './audio.js';
 import { PROLOGUE_COPY, createPrologueScene } from './prologue.js';
+import { createEndingScene } from './ending.js';
 import { bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { createXRRig } from '../vendor/vr-kit/xrRig.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
@@ -57,6 +58,9 @@ export async function startGallery() {
   const prologue = createPrologueScene({
     onStartRepair: () => beginWhiteGalleryFromPrologue(true)
   });
+  const ending = createEndingScene({
+    onRestart: () => resetGalleryProgressInPlace()
+  });
   let activeScene = shouldSkipPrologue ? galleryScene : prologue.scene;
 
   const playerRig = new THREE.Group();
@@ -85,6 +89,7 @@ export async function startGallery() {
   const paintSwirl = createPaintSwirlSystem(galleryScene);
   const audio = new GalleryAudio();
   audio.setMuted(Boolean(state.muted), false);
+  audio.preloadVoices();
   bindButtonClicks(audio);
 
   const spatialUI = createSpatialVRUI({ scene: activeScene, theme: 'light' });
@@ -189,6 +194,8 @@ export async function startGallery() {
   let fadeColorB = '#182430';
   let revealAnimating = false;
   let epilogueRevealTimer = null;
+  let endingReadyTimer = null;
+  let inscriptionHover = false;
   let epilogueNarrLines = [];
   let epilogueNarrDone = null;
   let epilogueAwakenAnnounced = isAllRestored(state) && !justRestored;
@@ -277,13 +284,13 @@ export async function startGallery() {
     let mission = '';
     if (allPlaced && state.epilogueCompleted) {
       title = '暖木美术馆 · 记忆修复完毕';
-      mission = '《致爱，于遗忘的尽头》已显影，可自由漫游欣赏。';
+      mission = '妻子动态肖像已显影，点击照片下方文字可再次进入「修复完成」尾声。';
     } else if (allPlaced) {
-      title = '尾声 · 真相显影中';
-      mission = '抬头望向正前方第四面主墙，三束暖光正在汇聚。';
+      title = '尾声 · 真相显影';
+      mission = '抬头欣赏第四面主墙妻子肖像，点击照片下方文字完成修复流程。';
     } else if (allRestored) {
       title = '尾声 · 温暖木质美术馆';
-      mission = `走近中央木质展台，伸手或按扳机放入三件记忆信物（${placedCount}/3）。`;
+      mission = `三幅画作已修复锁定。走近中央木质展台，放入三件记忆信物（${placedCount}/3）。`;
     } else {
       const nextCh = getNextPlayableChapter(state);
       mission = nextCh
@@ -320,13 +327,13 @@ export async function startGallery() {
 
     if (allPlaced && state.epilogueCompleted) {
       el('phaseTag').textContent = '暖木美术馆 · 记忆修复完毕';
-      el('missionText').textContent = '《致爱，于遗忘的尽头》已显影。可自由漫游欣赏四幅画作。';
+      el('missionText').textContent = '妻子动态肖像已显影，点击照片下方文字进入「修复完成」尾声。';
     } else if (allPlaced) {
-      el('phaseTag').textContent = '尾声 · 真相显影中';
-      el('missionText').textContent = '抬头望向正前方第四面主墙，三束暖光正在汇聚。';
+      el('phaseTag').textContent = '尾声 · 真相显影';
+      el('missionText').textContent = '抬头欣赏第四面主墙妻子肖像，点击照片下方文字完成修复流程。';
     } else if (allRestored) {
       el('phaseTag').textContent = '尾声 · 温暖木质美术馆';
-      el('missionText').textContent = `走近中央升起的木质展台，将收集到的三件记忆信物依次放入凹槽（${placedCount}/3）。`;
+      el('missionText').textContent = `三幅画作已锁定防误触。走近中央木质展台，将三件记忆信物依次放入凹槽（${placedCount}/3）。`;
     } else {
       el('phaseTag').textContent = `冷白画廊 · 已修复 ${count}/3 幅记忆`;
       const nextCh = getNextPlayableChapter(state);
@@ -379,6 +386,8 @@ export async function startGallery() {
       btn.classList.toggle('locked', !unlocked);
       btn.textContent = unlocked
         ? `子项目 ${ch.roman} · 《${ch.title}》${restored ? '（已修复）' : '（当前可进入）'}`
+        : allRestored
+        ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
         : `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
     }
 
@@ -551,8 +560,119 @@ export async function startGallery() {
             }
           }
         }
+        if (inscriptionFade > 0.45 && handPos.distanceTo(env.inscriptionWorldCenter) < 0.72) {
+          xrProximityLock = 1.6;
+          enterEndingBlackScene();
+          return;
+        }
       }
     });
+  }
+
+  function applyEndingXRProfile() {
+    xr.setProfile({
+      floorY: 0,
+      desktopEyeHeight: 1.62,
+      moveSpeed: 0,
+      sprintSpeed: 0,
+      enableFlight: false,
+      allowTurn: false,
+      allowMenu: true,
+      onMoveDelta: null,
+      onFlyDelta: null,
+      onInteractRay: ray => {
+        if (mode === 'ending') {
+          ending.handleRaySelect(ray);
+        }
+      },
+      onAdvanceDialogue: null,
+      onMenuToggle: isOpen => {
+        if (isOpen) rebuildVRMenu();
+      },
+      onProximityTouch: null
+    });
+  }
+
+  function enterEndingBlackScene() {
+    if (mode === 'ending') return;
+    if (epilogueRevealTimer) {
+      clearTimeout(epilogueRevealTimer);
+      epilogueRevealTimer = null;
+    }
+    if (endingReadyTimer) {
+      clearTimeout(endingReadyTimer);
+      endingReadyTimer = null;
+    }
+
+    state.epilogueCompleted = true;
+    saveState(state);
+
+    mode = 'ending';
+    keys.clear();
+    lookControls.reset();
+    epilogueNarrLines = [];
+    epilogueNarrDone = null;
+    if (inscriptionHover) {
+      inscriptionHover = false;
+      drawInscription(env.inscriptionData.ctx, false);
+      env.inscriptionData.tex.needsUpdate = true;
+    }
+
+    el('narrativeBox').hidden = true;
+    el('pauseModal').hidden = true;
+    el('epilogueEndModal').hidden = true;
+    el('hud').hidden = true;
+    el('interactHint').hidden = true;
+    el('guideMarker').hidden = true;
+    spatialUI.closeMenu();
+    spatialUI.setFocus({});
+    spatialUI.setDialogue({ visible: false });
+    spatialUI.setMissionVisible(false);
+
+    // 淡出暖木展厅背景钢琴声，切换至全黑「修复完成」场景并播放语音提示
+    audio.setAmbientSilence(true);
+
+    ending.scene.add(playerRig);
+    spatialUI.attachToScene(ending.scene);
+    activeScene = ending.scene;
+    ending.activate();
+
+    const inVR = xr.isPresenting();
+    if (inVR) {
+      ending.setPanelVisible(true);
+      xr.recenterRig([0, 0, 0], 0);
+      playerRig.updateMatrixWorld(true);
+      renderer.xr.updateCamera?.(camera);
+      camera.updateMatrixWorld(true);
+      applyEndingXRProfile();
+      xr.pulseHaptics('both', 0.35, 55);
+      fadeColorA = '#000000';
+      fadeColorB = '#000000';
+      fadeOpenAlpha = 0.8;
+      spatialUI.setTransition(fadeOpenAlpha, fadeColorA, fadeColorB);
+      el('endingOverlay').hidden = true;
+      el('endingOverlay').classList.remove('visible');
+    } else {
+      ending.setPanelVisible(false);
+      applyEndingXRProfile();
+      const overlay = el('endingOverlay');
+      const actions = el('endingActions');
+      actions.classList.remove('ready');
+      overlay.hidden = false;
+      overlay.classList.remove('visible');
+      requestAnimationFrame(() => overlay.classList.add('visible'));
+      endingReadyTimer = setTimeout(() => {
+        endingReadyTimer = null;
+        if (mode === 'ending') actions.classList.add('ready');
+      }, 3200);
+    }
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', '#000000');
+
+    // 播放语音提示：「修复流程完毕，神经链接断开」
+    audio.playRepairCompleteVoice();
+    rebuildVRMenu();
   }
 
   async function mountChapterInActiveVR(chapterId) {
@@ -800,37 +920,15 @@ export async function startGallery() {
   function triggerEpilogueReveal() {
     revealAnimating = true;
     audio.playRevealFlourish();
-    showToast('三件记忆信物化作三束暖光，汇聚投射向正前方第四面主墙…', 4.5);
+    showToast('三束暖光汇聚向第四面主墙，妻子肖像正在显影…', 4.6);
 
     if (epilogueRevealTimer) clearTimeout(epilogueRevealTimer);
     epilogueRevealTimer = setTimeout(() => {
       epilogueRevealTimer = null;
       if (mode !== 'play') return;
-      startNarrative(
-        [
-          ['第404号档案馆 · 真相显影', '三束暖光在原本空白的主墙上汇聚，老画家亲手绘制的妻子肖像缓缓浮现——阳光草地下的温柔侧影，题字写着：「致爱，于遗忘的尽头」。'],
-          ['第404号档案馆 · 记忆闭环', '前三幅画——《阿尔勒的卧室》《戈尔康达》《夜游者》，正是老画家年轻时与妻子在美术馆约会看展时，曾并肩欣赏过的作品。'],
-          ['第404号档案馆 · 记忆闭环', '即便疾病抹去了他的姓名、时间与绝大部分记忆，在他潜意识最深处构筑精神家园的蓝本，仍全部源于他们共同的艺术回忆与爱意。'],
-          ['系统提示', '修复流程完毕，神经连接断开。可继续在暖木美术馆中自由欣赏。']
-        ],
-        () => {
-          state.epilogueCompleted = true;
-          saveState(state);
-          refreshHUD();
-          audio.playDisconnect();
-          if (xr.isPresenting()) {
-            showToast('尾声已达成！按 Y/B 键打开 VR 菜单可随时重置或重访任意画作。', 5.0);
-          } else {
-            mode = 'epilogueEnd';
-            keys.clear();
-            lookControls.reset();
-            el('hud').hidden = true;
-            el('epilogueEndModal').hidden = false;
-            el('stayWarmBtn').focus();
-          }
-        }
-      );
-    }, 3400);
+      refreshHUD();
+      showToast('真相已揭晓！请欣赏妻子肖像，点击照片下方文字结束修复流程。', 5.8);
+    }, 3200);
   }
 
   // ================= 瞄准与交互判定 =================
@@ -870,6 +968,7 @@ export async function startGallery() {
         const unlocked = isChapterUnlocked(state, ch.id);
         const restored = Boolean(state.restored[ch.id]);
         if (!unlocked) {
+          const allRestored = isAllRestored(state);
           const nextCh = getNextPlayableChapter(state);
           const reqTitle = (nextCh || getChapterPrerequisite(ch.id))?.title || '上一幅画作';
           activeFocus = {
@@ -878,7 +977,9 @@ export async function startGallery() {
             painting: paintingObj,
             worldPoint: hit.point.clone(),
             distance: hit.distance,
-            label: `🔒 尚未解锁 · 请先修复《${reqTitle}》`
+            label: allRestored
+              ? `🔒 《${ch.title}》已修复锁定（暖木展厅防误触）`
+              : `🔒 尚未解锁 · 请先修复《${reqTitle}》`
           };
         } else {
           paintingObj.hoverTarget = 1;
@@ -895,6 +996,26 @@ export async function startGallery() {
           };
         }
       }
+    }
+
+    // 妻子动态肖像下方「揭晓真相！」文字交互判定（显影后可点击跳转全黑「修复完成」场景）
+    let nextInscriptionHover = false;
+    if (!activeFocus && inscriptionFade > 0.35) {
+      const iHits = raycaster.intersectObject(env.inscriptionMesh, false);
+      if (iHits.length > 0 && iHits[0].distance <= 8.5) {
+        nextInscriptionHover = true;
+        activeFocus = {
+          type: 'truthInscription',
+          worldPoint: iHits[0].point.clone(),
+          distance: iHits[0].distance,
+          label: '点击 / 扳机 · 完成记忆修复'
+        };
+      }
+    }
+    if (nextInscriptionHover !== inscriptionHover) {
+      inscriptionHover = nextInscriptionHover;
+      drawInscription(env.inscriptionData.ctx, inscriptionHover);
+      env.inscriptionData.tex.needsUpdate = true;
     }
 
     if (!activeFocus && pedestalRise > 0.75 && isAllRestored(state) && !isAllRelicsPlaced(state)) {
@@ -948,6 +1069,8 @@ export async function startGallery() {
         ? `p:${activeFocus.painting.chapter.id}`
         : activeFocus.type === 'lockedPainting'
         ? `l:${activeFocus.chapter.id}`
+        : activeFocus.type === 'truthInscription'
+        ? 'truth:inscription'
         : `s:${activeFocus.slot.id}`
       : null;
     if (focusKey && focusKey !== lastFocusKey && activeFocus.type !== 'lockedPainting') {
@@ -962,7 +1085,9 @@ export async function startGallery() {
 
     let guideTarget = null;
     if (!activeFocus || activeFocus.type === 'lockedPainting') {
-      if (isAllRestored(state) && !isAllRelicsPlaced(state) && pedestalRise > 0.4) {
+      if (isAllRelicsPlaced(state) && inscriptionFade > 0.35) {
+        guideTarget = env.inscriptionWorldCenter.clone().add(new THREE.Vector3(0, 0, 0.18));
+      } else if (isAllRestored(state) && !isAllRelicsPlaced(state) && pedestalRise > 0.4) {
         guideTarget = new THREE.Vector3(0, 1.25, 0);
       } else if (!isAllRestored(state)) {
         const nextCh = getNextPlayableChapter(state);
@@ -1008,6 +1133,10 @@ export async function startGallery() {
       notifyChapterLocked(activeFocus.chapter.id);
       return true;
     }
+    if (activeFocus.type === 'truthInscription') {
+      enterEndingBlackScene();
+      return true;
+    }
     if (activeFocus.type === 'painting') {
       beginPortalToChapter(activeFocus.painting, activeFocus.uv);
       return true;
@@ -1024,6 +1153,10 @@ export async function startGallery() {
     if (epilogueRevealTimer) {
       clearTimeout(epilogueRevealTimer);
       epilogueRevealTimer = null;
+    }
+    if (endingReadyTimer) {
+      clearTimeout(endingReadyTimer);
+      endingReadyTimer = null;
     }
 
     // 保留当前 VR 偏好与静音开关，仅彻底清空修复进度、信物与尾声状态
@@ -1042,9 +1175,13 @@ export async function startGallery() {
       }
     } catch {}
 
-    // 清理未完成的对白、弹窗与焦点
+    // 清理未完成的对白、弹窗、结束全黑屏与焦点
     epilogueNarrLines = [];
     epilogueNarrDone = null;
+    ending.setPanelVisible(false);
+    el('endingOverlay').hidden = true;
+    el('endingOverlay').classList.remove('visible');
+    el('endingActions').classList.remove('ready');
     el('narrativeBox').hidden = true;
     el('pauseModal').hidden = true;
     el('epilogueEndModal').hidden = true;
@@ -1064,6 +1201,11 @@ export async function startGallery() {
     revealAnimating = false;
     epilogueAwakenAnnounced = false;
     pedestalSoundPlayed = false;
+    if (inscriptionHover) {
+      inscriptionHover = false;
+      drawInscription(env.inscriptionData.ctx, false);
+      env.inscriptionData.tex.needsUpdate = true;
+    }
     lastFocusKey = null;
     activeFocus = null;
     portalState = null;
@@ -1116,6 +1258,8 @@ export async function startGallery() {
     camera.updateMatrixWorld(true);
 
     applyGalleryXRProfile();
+    audio.stopVoice();
+    audio.setAmbientSilence(false);
     audio.setSuspended(false);
     audio.unlock();
     audio.setProgress(0, 0);
@@ -1147,7 +1291,9 @@ export async function startGallery() {
       const unlocked = isChapterUnlocked(state, ch.id);
       const restored = Boolean(state.restored[ch.id]);
       if (!unlocked) {
-        return `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
+        return isAllRestored(state)
+          ? `🔒 子项目 ${ch.roman} · 《${ch.title}》（暖木展厅已锁定）`
+          : `🔒 子项目 ${ch.roman} · 《${ch.title}》（未解锁）`;
       }
       return restored
         ? `重访子项目 ${ch.roman} · 《${ch.title}》（已修复）`
@@ -1193,6 +1339,7 @@ export async function startGallery() {
           id: 'epilogue',
           label: '集齐三信物 · 立即体验尾声暖木馆',
           onClick: () => {
+            if (mode === 'ending') resetGalleryProgressInPlace();
             spatialUI.closeMenu();
             state = unlockAllForPreview();
             refreshAllPlaques();
@@ -1250,6 +1397,18 @@ export async function startGallery() {
           el('cover').classList.remove('fading-out');
           return;
         }
+        if (mode === 'ending') {
+          ending.scene.add(playerRig);
+          spatialUI.attachToScene(ending.scene);
+          spatialUI.setMissionVisible(false);
+          activeScene = ending.scene;
+          ending.setPanelVisible(true);
+          applyEndingXRProfile();
+          el('endingOverlay').hidden = true;
+          el('endingOverlay').classList.remove('visible');
+          rebuildVRMenu();
+          return;
+        }
         if (mode === 'cover' || mode === 'pause') {
           document.body.classList.remove('prologue-black');
           enterPlayMode(true);
@@ -1271,6 +1430,11 @@ export async function startGallery() {
           el('cover').hidden = false;
           el('cover').classList.remove('fading-out');
           document.body.classList.add('prologue-black');
+        } else if (mode === 'ending') {
+          ending.setPanelVisible(false);
+          el('endingOverlay').hidden = false;
+          el('endingOverlay').classList.add('visible');
+          el('endingActions').classList.add('ready');
         } else {
           el('hud').hidden = mode !== 'play';
         }
@@ -1484,6 +1648,7 @@ export async function startGallery() {
   };
   el('stayWarmBtn').onclick = () => enterPlayMode(false);
   el('restartAllBtn').onclick = () => resetGalleryProgressInPlace();
+  el('endingRestartBtn').onclick = () => resetGalleryProgressInPlace();
 
   const lookControls = createLookControls({
     canvas,
@@ -1608,6 +1773,22 @@ export async function startGallery() {
       return;
     }
 
+    // 分支 0.5：全黑结束场景（显示「修复完成」+ 播放「修复流程完毕，神经链接断开」语音）
+    if (mode === 'ending') {
+      const xrRay = xr.update(dt, timeSec);
+      if (xr.isPresenting()) {
+        const res = ending.update(dt, camera, spatialUI.isMenuOpen() ? null : xrRay);
+        if (res.hoverChanged && res.isHoveringButton) {
+          xr.pulseHaptics('right', 0.14, 14);
+        }
+        if (!spatialUI.isMenuOpen()) {
+          xr.highlightPrimaryRay(res.isHoveringButton ? res.hitDistance : null, res.isHoveringButton);
+        }
+      }
+      renderer.render(activeScene, camera);
+      return;
+    }
+
     // 分支 A：正在 VR 内无缝加载远程独立子项目（维持 72fps 3D 穹顶渲染不掉帧！）
     if (mode === 'loadingChapter') {
       playerRig.updateMatrixWorld(true);
@@ -1687,8 +1868,8 @@ export async function startGallery() {
       env.portraitMat.uniforms.uTime.value = timeSec;
       env.portraitFrameMat.opacity = clamp((portraitReveal - 0.15) / 0.85, 0, 1);
       env.portraitSpot.intensity = portraitReveal * 5.2;
-      if (portraitReveal > 0.62) {
-        inscriptionFade = THREE.MathUtils.damp(inscriptionFade, 1, 0.95, dt);
+      if (portraitReveal > 0.48) {
+        inscriptionFade = THREE.MathUtils.damp(inscriptionFade, 1, 1.05, dt);
         env.inscriptionMat.opacity = inscriptionFade;
       }
     }

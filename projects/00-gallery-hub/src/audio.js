@@ -31,6 +31,105 @@ export class GalleryAudio extends ArchiveSFX {
     this.pianoTimer = 0;
     this.pianoBar = 0;
     this.pianoStep = 0;
+    this.voiceBuffer = null;
+    this.voiceRawBytes = null;
+    this.voiceSource = null;
+    this.ambientSilence = false;
+  }
+
+  preloadVoices() {
+    if (this.voiceRawBytes || this.voiceBuffer) return;
+    fetch(new URL('../assets/repair-complete-voice.wav', import.meta.url).href)
+      .then(r => (r.ok ? r.arrayBuffer() : null))
+      .then(buf => {
+        if (!buf) return;
+        this.voiceRawBytes = buf;
+        if (this.ctx) {
+          this.ctx.decodeAudioData(buf.slice(0)).then(decoded => {
+            this.voiceBuffer = decoded;
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }
+
+  setAmbientSilence(flag) {
+    this.ambientSilence = Boolean(flag);
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.ambientSilence) {
+      if (this.ecgGain) this.ecgGain.gain.setTargetAtTime(0, now, 0.25);
+      if (this.pianoGain) this.pianoGain.gain.setTargetAtTime(0, now, 0.35);
+      if (this.airGain) this.airGain.gain.setTargetAtTime(0.0001, now, 0.25);
+      if (this.staticGain) this.staticGain.gain.setTargetAtTime(0.0001, now, 0.15);
+    } else {
+      if (this.airGain) this.airGain.gain.setTargetAtTime(0.048, now, 0.3);
+      this.setProgress(this.restoredCount, this.warmRatio);
+    }
+  }
+
+  stopVoice() {
+    if (this.voiceSource) {
+      try { this.voiceSource.stop(); } catch {}
+      this.voiceSource = null;
+    }
+    try {
+      window.speechSynthesis?.cancel?.();
+    } catch {}
+  }
+
+  async playRepairCompleteVoice() {
+    this.stopVoice();
+    this.unlock();
+    this.playDisconnect();
+    if (this.muted) return;
+
+    const speakFallback = () => {
+      try {
+        if (!('speechSynthesis' in window) || !window.speechSynthesis) return;
+        const utter = new SpeechSynthesisUtterance('修复流程完毕，神经链接断开');
+        utter.lang = 'zh-CN';
+        utter.rate = 0.92;
+        utter.pitch = 0.96;
+        utter.volume = 1;
+        const voices = window.speechSynthesis.getVoices?.() || [];
+        const zh = voices.find(v => /zh|cn|chinese/i.test(v.lang || v.name));
+        if (zh) utter.voice = zh;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utter);
+      } catch {}
+    };
+
+    try {
+      const ctx = this.ctx;
+      if (!ctx) {
+        speakFallback();
+        return;
+      }
+      if (!this.voiceBuffer) {
+        let raw = this.voiceRawBytes;
+        if (!raw) {
+          const res = await fetch(new URL('../assets/repair-complete-voice.wav', import.meta.url).href);
+          if (!res.ok) throw new Error('voice wav fetch failed');
+          raw = await res.arrayBuffer();
+          this.voiceRawBytes = raw;
+        }
+        this.voiceBuffer = await ctx.decodeAudioData(raw.slice(0));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = this.voiceBuffer;
+      const gain = ctx.createGain();
+      gain.gain.value = 1.2;
+      src.connect(gain);
+      gain.connect(this.master);
+      src.onended = () => {
+        if (this.voiceSource === src) this.voiceSource = null;
+      };
+      this.voiceSource = src;
+      src.start(ctx.currentTime + 0.16);
+    } catch {
+      speakFallback();
+    }
   }
 
   unlock() {
@@ -114,7 +213,7 @@ export class GalleryAudio extends ArchiveSFX {
   setProgress(restoredCount, warmRatio) {
     this.restoredCount = restoredCount;
     this.warmRatio = Math.max(0, Math.min(1, warmRatio));
-    if (!this.ctx) return;
+    if (!this.ctx || this.ambientSilence) return;
     const now = this.ctx.currentTime;
     if (this.ecgGain) {
       const ecgLevel = Math.max(0, 1 - this.warmRatio * 1.4);
@@ -127,7 +226,7 @@ export class GalleryAudio extends ArchiveSFX {
   }
 
   update(dt) {
-    if (!this.started || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this.started || !this.ctx || this.ctx.state !== 'running' || this.ambientSilence) return;
 
     if (this.warmRatio < 0.75) {
       const interval = 1.12 + this.restoredCount * 0.08;

@@ -85,6 +85,10 @@ export function getChapterPrerequisite(chapterId) {
 }
 
 export function isChapterUnlocked(state, chapterId) {
+  // 游玩完前三个场景进入暖木展厅尾声后，锁定全部三幅画作防止误触再次进入
+  if (state?.restored?.bedroom && state?.restored?.golconda && state?.restored?.nighthawks) {
+    return false;
+  }
   const idx = CHAPTER_ORDER.indexOf(chapterId);
   if (idx <= 0) return true;
   for (let i = 0; i < idx; i++) {
@@ -103,6 +107,9 @@ export function getNextPlayableChapter(state) {
 export function getChapterLockReason(state, chapterId) {
   const target = CHAPTER_MAP[chapterId];
   if (!target || isChapterUnlocked(state, chapterId)) return '';
+  if (state?.restored?.bedroom && state?.restored?.golconda && state?.restored?.nighthawks) {
+    return '已进入暖木展厅尾声，三幅画作已锁定防止误触（如需重玩请在菜单重置记忆进度）。';
+  }
   const next = getNextPlayableChapter(state);
   const prereq = getChapterPrerequisite(chapterId);
   if (next && prereq && next.id !== prereq.id) {

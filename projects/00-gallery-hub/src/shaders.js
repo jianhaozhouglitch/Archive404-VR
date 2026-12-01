@@ -145,9 +145,10 @@ export function createPaintingShaderMaterial(texture, accentHex = '#e6b85c') {
 }
 
 /**
- * 第四面主墙妻子肖像画显影 Shader：
- * uReveal = 0 时完全隐于空白纯白主墙；
- * 三束暖光汇聚后，从中心泛起温暖光晕，如油彩显影般浮现完整肖像。
+ * 第四面主墙妻子肖像画显影 + 《微风中的蓝纱》实时微风动态 Shader：
+ * - uReveal = 0 时完全隐于空白主墙；
+ * - 三束暖光汇聚后，从中心泛起温暖光晕，如油彩显影般浮现完整肖像；
+ * - 完整移植《微风中的蓝纱》14 秒无缝循环微风位移算法至 GPU，脸部/帽子/衣身/签名保持静止，蓝色纱巾在微风中轻盈摆动。
  */
 export function createPortraitRevealMaterial(texture) {
   return new THREE.ShaderMaterial({
@@ -188,22 +189,96 @@ export function createPortraitRevealMaterial(texture) {
         );
       }
 
+      float veilOval(vec2 p, vec2 c, vec2 r) {
+        vec2 d = (p - c) / r;
+        return 1.0 - smoothstep(0.52, 1.0, dot(d, d));
+      }
+
+      float veilRibbon(vec2 p, vec2 a, vec2 b, float radius) {
+        vec2 ab = b - a;
+        float lenSq = dot(ab, ab);
+        float rSq = radius * radius;
+        vec2 ap = p - a;
+        float along = clamp(dot(ap, ab) / lenSq, 0.0, 1.0);
+        vec2 gap = ap - along * ab;
+        return 1.0 - smoothstep(rSq * 0.07, rSq, dot(gap, gap));
+      }
+
+      float veilFaceMask(vec2 p) {
+        float across = 1.0 - smoothstep(0.123, 0.175, abs(p.x - 0.466));
+        float down = 1.0 - smoothstep(0.125, 0.168, abs(p.y - 0.526));
+        return across * down;
+      }
+
       void main() {
         vec2 uv = vUv;
-        vec3 col = texture2D(uMap, uv).rgb;
-        vec2 d = (uv - 0.5) * vec2(1.333, 1.0);
+        // 转换到与《微风中的蓝纱.html》完全一致的左上角原点坐标系
+        vec2 p = vec2(uv.x, 1.0 - uv.y);
+
+        float leftW = max(
+          max(
+            veilRibbon(p, vec2(0.045, 0.357), vec2(0.365, 0.281), 0.079) * 0.80,
+            veilRibbon(p, vec2(0.035, 0.802), vec2(0.338, 0.633), 0.082) * 0.88
+          ),
+          veilRibbon(p, vec2(0.246, 0.940), vec2(0.542, 0.688), 0.105)
+        );
+
+        float rightW = max(
+          max(
+            veilRibbon(p, vec2(0.850, 0.278), vec2(0.920, 0.412), 0.060) * 0.48,
+            veilRibbon(p, vec2(0.923, 0.417), vec2(0.877, 0.576), 0.062) * 0.77
+          ),
+          veilRibbon(p, vec2(0.882, 0.569), vec2(0.817, 0.636), 0.064) * 0.77
+        );
+
+        vec2 sampleUv = uv;
+        if (leftW + rightW > 0.0001) {
+          float pinned = max(
+            max(veilFaceMask(p), veilOval(p, vec2(0.543, 0.279), vec2(0.242, 0.128))),
+            max(veilOval(p, vec2(0.798, 0.818), vec2(0.188, 0.195)), veilOval(p, vec2(0.171, 0.972), vec2(0.089, 0.027)))
+          );
+          float edgeX = smoothstep(0.0, 0.060, min(p.x, 1.0 - p.x));
+          float edgeY = smoothstep(0.0, 0.045, min(p.y, 1.0 - p.y));
+          float weight = (1.0 - pinned) * edgeX * edgeY;
+
+          if (weight * (leftW + rightW) > 0.001) {
+            float angle = mod(uTime, 14.0) / 14.0 * 6.28318530718;
+            float gust = 0.83 + 0.18 * sin(angle + 0.55) + 0.12 * sin(3.0 * angle - 0.8);
+            float s2 = sin(2.0 * angle);
+            float c2 = cos(2.0 * angle);
+            float phase = p.x * 7.4 - p.y * 6.7;
+            float sp = sin(phase);
+            float cp = cos(phase);
+            float wave = sp * c2 + cp * s2;
+            float lift = cp * c2 - sp * s2;
+            float ripple = 2.0 * wave * lift;
+
+            float lw = leftW * weight;
+            float rw = rightW * weight;
+            float dx = 0.019 * gust * (lw * (0.16 + 0.84 * wave + 0.24 * ripple)
+                                     + rw * (0.59 * wave - 0.77 * lift - 0.18 * ripple));
+            float dy = 0.017 * gust * (lw * (0.10 + 0.63 * lift - 0.69 * wave + 0.23 * ripple)
+                                     + rw * (0.86 * lift + 0.20 * ripple));
+
+            vec2 displacedP = clamp(p + vec2(dx, dy), vec2(0.001), vec2(0.999));
+            sampleUv = vec2(displacedP.x, 1.0 - displacedP.y);
+          }
+        }
+
+        vec3 col = texture2D(uMap, sampleUv).rgb;
+        vec2 d = (uv - 0.5) * vec2(0.79455, 1.0);
         float dist = length(d);
-        float n = noise(uv * 7.0 + uTime * 0.15) * 0.18 + noise(uv * 15.0) * 0.08;
-        float radius = uReveal * 1.38;
-        float mask = 1.0 - smoothstep(radius - 0.28, radius + 0.04, dist + n);
+        float n = noise(uv * 7.0 + uTime * 0.15) * 0.16 + noise(uv * 15.0) * 0.07;
+        float radius = uReveal * 1.25;
+        float mask = 1.0 - smoothstep(radius - 0.26, radius + 0.04, dist + n);
         float glowEdge = smoothstep(0.05, 0.55, mask) * (1.0 - smoothstep(0.55, 0.98, mask));
         vec3 warmGlow = vec3(1.0, 0.87, 0.62);
 
         // 边缘轻微柔和过渡
-        float softFrame = smoothstep(0.0, 0.015, uv.x) * smoothstep(0.0, 0.015, 1.0 - uv.x)
-                        * smoothstep(0.0, 0.015, uv.y) * smoothstep(0.0, 0.015, 1.0 - uv.y);
+        float softFrame = smoothstep(0.0, 0.014, uv.x) * smoothstep(0.0, 0.014, 1.0 - uv.x)
+                        * smoothstep(0.0, 0.014, uv.y) * smoothstep(0.0, 0.014, 1.0 - uv.y);
 
-        vec3 finalCol = col * vec3(1.03, 1.0, 0.95) + warmGlow * glowEdge * 0.55;
+        vec3 finalCol = col * vec3(1.02, 1.0, 0.96) + warmGlow * glowEdge * 0.52;
         float alpha = mask * softFrame * smoothstep(0.0, 0.06, uReveal);
         if (alpha < 0.004) discard;
         gl_FragColor = vec4(finalCol, alpha);

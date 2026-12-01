@@ -179,34 +179,98 @@ export function drawPlaque(ctx, chapter, restored, warmth = 0, unlocked = true, 
   }
 }
 
-function createInscriptionTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 1024, 256);
+export const TRUTH_INSCRIPTION_TEXT =
+  '揭晓真相！前三幅画，正是画家年轻时与妻子在美术馆约会看展时共同欣赏过的作品。即便疾病抹去了他的大部分记忆，可在他的潜意识深处，构筑精神家园的蓝本，仍全部源于他们共同的艺术回忆与爱意。';
 
-  // 优雅纤细的金色装饰短线
-  ctx.strokeStyle = 'rgba(182, 138, 72, 0.65)';
-  ctx.lineWidth = 2;
+function wrapChineseLines(ctx, text, maxWidth) {
+  const lines = [];
+  let line = '';
+  for (const ch of String(text || '')) {
+    const test = line + ch;
+    if (ctx.measureText(test).width > maxWidth && line.length > 0) {
+      lines.push(line);
+      line = ch;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function drawRoundedPanel(ctx, x, y, w, h, r) {
   ctx.beginPath();
-  ctx.moveTo(260, 44);
-  ctx.lineTo(764, 44);
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+export function drawInscription(ctx, hovered = false) {
+  const w = 1680;
+  const h = 520;
+  ctx.clearRect(0, 0, w, h);
+
+  // 温润美术馆展签底板（悬停时金色镶边轻柔点亮，提示可点击）
+  ctx.save();
+  drawRoundedPanel(ctx, 18, 18, w - 36, h - 36, 26);
+  ctx.fillStyle = hovered ? 'rgba(255, 249, 236, 0.96)' : 'rgba(248, 240, 224, 0.92)';
+  ctx.fill();
+  ctx.lineWidth = hovered ? 6 : 3.5;
+  ctx.strokeStyle = hovered ? '#c98e35' : 'rgba(176, 132, 68, 0.65)';
   ctx.stroke();
 
-  // 手写感题字
+  // 顶部细金装饰线
+  ctx.fillStyle = hovered ? '#c98e35' : 'rgba(176, 132, 68, 0.55)';
+  ctx.fillRect(w / 2 - 120, 48, 240, 3);
+
+  // 完整真相文字（逐字精确展示）
+  ctx.fillStyle = '#2d2013';
+  ctx.font = '600 41px "Source Han Serif SC", "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const padX = 86;
+  const lines = wrapChineseLines(ctx, TRUTH_INSCRIPTION_TEXT, w - padX * 2);
+  const startY = 82;
+  const lineH = 66;
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, padX, startY + idx * lineH);
+  });
+
+  // 底部点击提示胶囊
+  const btnW = 468;
+  const btnH = 68;
+  const btnX = (w - btnW) / 2;
+  const btnY = h - btnH - 42;
+  drawRoundedPanel(ctx, btnX, btnY, btnW, btnH, 34);
+  ctx.fillStyle = hovered ? '#b87d2e' : 'rgba(176, 132, 68, 0.16)';
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = hovered ? '#fff6e4' : 'rgba(166, 118, 52, 0.55)';
+  ctx.stroke();
+
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#3b2b1a';
-  ctx.font = 'italic 500 66px "STKaiti", "KaiTi", "Songti SC", "SimSun", serif';
-  ctx.fillText('致爱，于遗忘的尽头', 512, 134);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = hovered ? '#fffaf0' : '#7a521f';
+  ctx.font = '700 30px "Microsoft YaHei", "PingFang SC", sans-serif';
+  ctx.fillText('点击此处文字 · 完成记忆修复', w / 2, btnY + btnH / 2 + 1);
+  ctx.restore();
+}
 
-  ctx.fillStyle = 'rgba(116, 86, 52, 0.85)';
-  ctx.font = '400 24px "Georgia", serif';
-  ctx.fillText('TO LOVE, AT THE END OF FORGETTING', 512, 196);
-
+function createInscriptionCanvas() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1680;
+  canvas.height = 520;
+  const ctx = canvas.getContext('2d');
+  drawInscription(ctx, false);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return { canvas, ctx, tex };
 }
 
 // ================= 三件精致 3D 记忆信物模型 =================
@@ -513,7 +577,7 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
     loadTex('./assets/bedroom.jpg'),
     loadTex('./assets/golconda.jpg'),
     loadTex('./assets/nighthawks.jpg'),
-    loadTex('./assets/portrait.jpg')
+    loadTex('./assets/wife-blue-veil.jpg')
   ]);
 
   const paintingTexMap = {
@@ -622,11 +686,13 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
     });
   }
 
-  // ================= 第四面主墙（正北）：妻子肖像画与手写题字 =================
+  // ================= 第四面主墙（正北）：妻子动态肖像《微风中的蓝纱》与可点击真相文字 =================
   const northGroup = new THREE.Group();
-  northGroup.position.set(0, 2.12, -5.64);
+  northGroup.position.set(0, 2.72, -5.64);
 
-  const portraitW = 2.88, portraitH = 2.16;
+  // 严格匹配《微风中的蓝纱》原图 1284×1616 竖幅比例，无拉伸变形
+  const portraitH = 2.08;
+  const portraitW = portraitH * (1284 / 1616);
   const portraitMat = createPortraitRevealMaterial(portraitTex);
   const portraitMesh = new THREE.Mesh(new THREE.PlaneGeometry(portraitW, portraitH), portraitMat);
   portraitMesh.position.z = 0.032;
@@ -652,22 +718,27 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
   pfGroup.add(pfTop, pfBot, pfLeft, pfRight);
   northGroup.add(pfGroup);
 
-  // 画作下方手写题字「致爱，于遗忘的尽头」
+  // 画作下方可点击「揭晓真相！」说明牌（点击进入全黑“修复完成”场景）
+  const inscriptionData = createInscriptionCanvas();
   const inscriptionMat = new THREE.MeshBasicMaterial({
-    map: createInscriptionTexture(),
+    map: inscriptionData.tex,
     transparent: true,
     opacity: 0,
+    toneMapped: false,
     depthWrite: false
   });
-  const inscriptionMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.62), inscriptionMat);
-  inscriptionMesh.position.set(0, -(portraitH / 2 + 0.44), 0.036);
+  const inscriptionMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.26, 1.01), inscriptionMat);
+  inscriptionMesh.name = 'epilogue-truth-inscription';
+  inscriptionMesh.position.set(0, -(portraitH / 2 + 0.62), 0.042);
   northGroup.add(inscriptionMesh);
 
+  const inscriptionWorldCenter = new THREE.Vector3(0, 2.72 - (portraitH / 2 + 0.62), -5.64 + 0.042);
+
   // 第四面主墙聚光暖灯
-  const portraitSpot = new THREE.SpotLight(0xffdca6, 0, 10, Math.PI * 0.34, 0.72, 1.2);
-  portraitSpot.position.set(0, 1.9, 1.25);
+  const portraitSpot = new THREE.SpotLight(0xffdca6, 0, 10, Math.PI * 0.36, 0.72, 1.2);
+  portraitSpot.position.set(0, 1.65, 1.35);
   const pTarget = new THREE.Object3D();
-  pTarget.position.set(0, 0, 0.02);
+  pTarget.position.set(0, -0.1, 0.02);
   northGroup.add(pTarget);
   portraitSpot.target = pTarget;
   northGroup.add(portraitSpot);
@@ -719,7 +790,7 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
   ];
 
   const slots = [];
-  const wallCenterWorld = new THREE.Vector3(0, 2.15, -5.60);
+  const wallCenterWorld = new THREE.Vector3(0, 2.72, -5.60);
 
   for (const sd of slotDefs) {
     const slotGroup = new THREE.Group();
@@ -893,6 +964,9 @@ export async function buildGalleryEnvironment(scene, textureLoader) {
     portraitMat,
     portraitFrameMat,
     inscriptionMat,
+    inscriptionMesh,
+    inscriptionData,
+    inscriptionWorldCenter,
     portraitSpot,
     applyWarmth
   };
