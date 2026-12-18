@@ -165,6 +165,15 @@
   - 将全黑「修复完成」结局场景的按钮文案统一由「重新开始修复」改为 **「退出」**（桌面端 [projects/00-gallery-hub/index.html](file:///e:/Archieve404VR/projects/00-gallery-hub/index.html) 与 VR 端 [ending.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/ending.js)，同步收窄 VR 按钮宽度至 `280px` 保持比例协调）。
   - 在 [gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js) 新增 `exitEndingToStartPage()`：点击「退出」后自动清空记忆进度与展厅状态、切回纯黑《第404号档案馆》开始页面（`#cover`，含「开始修复」与「进入 VR 头显模式」按钮）；若当前在 VR 会话内则平稳结束 VR 会话直接回到开始页面，并在重新点击「开始修复」时自动恢复白色展厅心跳与环境音。
 
+#### 15. 手机端浏览器自动识别并启用虚拟行走摇杆、交互按钮与触屏视角优化（2026-12-18 18:18）
+- **新增共享移动端触控 SDK**：在 [mobileControls.js](file:///e:/Archieve404VR/packages/vr-kit/mobileControls.js) 实现 `isMobileBrowser()` 与 `createMobileControls()`，并加入 [sync-vr-kit.mjs](file:///e:/Archieve404VR/scripts/sync-vr-kit.mjs) 自动同步至全部 4 个子项目：
+  - **精准设备识别**：自动识别 iOS / Android / 微信 / QQ / 鸿蒙 / iPad 等移动端触屏浏览器（同时显式排除 Meta Quest / Pico / Vive 等 VR 头显浏览器，且在 `xr.isPresenting()` 沉浸态下自动隐藏，支持 `?mobile=1` 强制预览与 `?mobile=0` 关闭）。
+  - **左下角多点触控虚拟摇杆**：独立 `pointerId` 追踪与 `setPointerCapture`，支持左手推摇杆行走、右手滑屏环顾同时操作；支持随展厅冷白/暖木主题与深色画作主题自动配色。
+  - **右下角动态「交互」按钮与可选升降/菜单按键**：准星命中画作/信物/物品/真相展签或对话可推进时自动点亮脉冲光环并实时显示动作文案（如「拾取」「继续」「完成」）；《戈尔康达》场景额外提供「▲ 上升 / ▼ 下降」空中飞行按键；三个独立画作关卡提供右上角紧凑「菜单」按钮替代桌面 `Esc` 键。
+  - **手机端 HUD 防遮挡自适应**：仅在激活时为 `body` 添加 `mobile-touch-active`，将任务卡移至左上角、通知与字幕适当上移，为底部摇杆与交互按钮留出充足触控区，对桌面端与 VR 端零影响。
+- **优化触屏视角拖拽**：升级 [lookControls.js](file:///e:/Archieve404VR/packages/vr-kit/lookControls.js)，设置 `canvas.style.touchAction = 'none'` 防止手机浏览器滚动/下拉刷新，针对 `pointerType === 'touch'` 提升滑动灵敏度（`1.32×`）与点击容差（`12px`），并防范多指误触。
+- **全四场景接入与防缓存**：将虚拟摇杆、交互按钮及防缩放 viewport 接入 [gallery.js](file:///e:/Archieve404VR/projects/00-gallery-hub/src/gallery.js)、[room.js](file:///e:/Archieve404VR/projects/01-bedroom-vr/src/room.js)、[02-golconda-vr/src/game.js](file:///e:/Archieve404VR/projects/02-golconda-vr/src/game.js)、[03-nighthawks-vr/src/game.js](file:///e:/Archieve404VR/projects/03-nighthawks-vr/src/game.js) 及四个入口 `index.html`，并统一升级版本号至 `?v=20261218-mobile`。
+
 ---
 
 ## 三、关键里程碑与提交记录汇总
@@ -184,7 +193,9 @@
 | 2026-12-01 18:29 | `b6ba378` | 已通关画作即时锁定、《戈尔康达》模糊→清晰八音盒与人物粒子消散、暖木展厅咖啡票信物修复及尾声副标题 | 17 个文件（+765 / -95 行） |
 | 2026-12-01 18:56 | `8220eb6` | 修复白色展厅彩云残留 Bug、清除各场景「独立子项目」文案、放大《夜游者》戒指建模并取消黑屏结局提示音 | 12 个文件（+111 / -79 行） |
 | 2026-12-01 19:57 | `bacba48` | 新增《蓝色面纱》同款展签、替换《夜游者》展厅原作画、移除过场多余副标题及银戒指倾斜悬浮旋转与淡绿色提示光效 | 8 个文件（+268 / -20 行） |
-| 2026-12-01 20:23 | `HEAD` | 真相展签「前三幅画」改为「这四幅画」，全黑结局按钮改为「退出」并支持重置返回开始页面 | 5 个文件 |
+| 2026-12-01 20:23 | `f4ad0d7` | 真相展签「前三幅画」改为「这四幅画」，全黑结局按钮改为「退出」并支持重置返回开始页面 | 5 个文件（+171 / -9 行） |
+| 2026-12-01 20:56 | `edd6967` | 为核心模块与贴图加入防缓存版本参数、优化中文避头点换行并强化退出硬清缓存 | 10 个文件（+52 / -21 行） |
+| 2026-12-18 18:18 | `HEAD` | 识别手机浏览器自动显示左下角虚拟行走摇杆、右下角动态交互按钮及《戈尔康达》飞行升降键，并优化触屏环顾 | 25 个文件 |
 
 ---
 

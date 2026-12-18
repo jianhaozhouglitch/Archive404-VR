@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHAPTERS, isChapterUnlocked, getChapterPrerequisite } from '../vendor/vr-kit/archiveState.js?v=20261201-2048';
+import { CHAPTERS, isChapterUnlocked, getChapterPrerequisite } from '../vendor/vr-kit/archiveState.js?v=20261218-mobile';
 import {
   createPaintingShaderMaterial,
   createPortraitRevealMaterial,

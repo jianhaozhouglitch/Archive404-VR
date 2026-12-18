@@ -9,7 +9,8 @@ import {
   updateVRPrefs,
   buildHubReturnUrl
 } from '../vendor/vr-kit/archiveState.js';
-import { createLookControls } from '../vendor/vr-kit/lookControls.js';
+import { createLookControls } from '../vendor/vr-kit/lookControls.js?v=20261218-mobile';
+import { createMobileControls } from '../vendor/vr-kit/mobileControls.js?v=20261218-mobile';
 import { ArchiveSFX, bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { NATURAL_VERTICAL_FOV, createCrispSparkOptions, installQualityController } from '../vendor/vr-kit/splatQuality.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
@@ -739,6 +740,21 @@ export async function start() {
   const sfx = new ArchiveSFX('golconda');
   sfx.setMuted(Boolean(state.muted));
   bindButtonClicks(sfx);
+  const mobileControls = createMobileControls({
+    theme: 'dark',
+    enableFlight: true,
+    onInteract: () => {
+      sfx.unlock();
+      if (mode !== 'play') return;
+      if (phase === 'intro') {
+        hunt();
+        return;
+      }
+      pickResult(hitDesktop(ndc));
+    },
+    onPause: () => pause(),
+    onUserActivity: () => sfx.unlock()
+  });
   const updateSfxBtn = () => {
     const b = $('sfxBtn');
     if (b) b.textContent = sfx.muted ? '音效：关' : '音效：开';
@@ -833,6 +849,8 @@ export async function start() {
     text(
       xr.isPresenting()
         ? '「在这里，你可以飞。左摇杆平移，右摇杆上下（或 A 上升 / B 下降）。戴礼帽的人里，只有一位带着咖啡券，留意那一点金光。」'
+        : mobileControls.isMobile
+        ? '贺波先生　「在这里，你可以飞。左下角摇杆移动，右侧按键上升/下降，滑屏环顾。\n戴礼帽的人里，只有一位带着咖啡票，留意那一点金光。」'
         : '贺波先生　「在这里，你可以飞。按住 E 上升，Q 下降。\n戴礼帽的人里，只有一位带着咖啡券。留意那一点金光。」'
     );
     spatialUI.setDialogue({
@@ -851,7 +869,9 @@ export async function start() {
     text('');
     spatialUI.setDialogue({ visible: false });
     $('mission').textContent = '在人群中找到带着咖啡券的人';
-    $('count').textContent = 'E 上升 · Q 下降 · WASD 移动 · 按住鼠标拖动环顾 · 左键点选';
+    $('count').textContent = mobileControls.isMobile
+      ? '左下摇杆平移 · 右侧上升/下降 · 滑屏环顾 · 对准后点「交互」'
+      : 'E 上升 · Q 下降 · WASD 移动 · 按住鼠标拖动环顾 · 左键点选';
     syncSpatialHUD();
   }
 
@@ -954,13 +974,15 @@ export async function start() {
   function flyDesktop(dt) {
     const turn = +keys.has('ArrowLeft') - +keys.has('ArrowRight');
     if (turn) camera.rotation.y += turn * 1.65 * dt;
-    const fw = (+keys.has('KeyW') || +keys.has('ArrowUp')) - (+keys.has('KeyS') || +keys.has('ArrowDown'));
-    const side = +keys.has('KeyD') - +keys.has('KeyA');
-    const vertical = +keys.has('KeyE') - +keys.has('KeyQ');
+    const joy = mobileControls.getMove();
+    const fw = clamp((+keys.has('KeyW') || +keys.has('ArrowUp')) - (+keys.has('KeyS') || +keys.has('ArrowDown')) + joy.y, -1, 1);
+    const side = clamp(+keys.has('KeyD') - +keys.has('KeyA') + joy.x, -1, 1);
+    const vertical = clamp(+keys.has('KeyE') - +keys.has('KeyQ') + mobileControls.getFly(), -1, 1);
     const speedVal = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 8 : 4.3;
     let dx = 0, dz = 0, dy = 0;
-    if (fw || side || vertical) {
-      const step = speedVal * dt / Math.max(1, Math.hypot(fw, side, vertical));
+    const mag = Math.hypot(fw, side, vertical);
+    if (mag > 0.001) {
+      const step = (speedVal * dt * Math.min(1, mag)) / mag;
       const a = playerRig.rotation.y + camera.rotation.y;
       dx = (side * Math.cos(a) - fw * Math.sin(a)) * step;
       dz = (-side * Math.sin(a) - fw * Math.cos(a)) * step;
@@ -1287,6 +1309,8 @@ export async function start() {
     const timeSec = time * 0.001;
 
     let xrRay = null;
+    mobileControls.setVisible(mode === 'play' && phase !== 'entry' && phase !== 'leaving' && !xr.isPresenting() && !spatialUI.isMenuOpen());
+    mobileControls.setFlightVisible(phase === 'hunt' || phase === 'ticket');
     if (mode === 'play') {
       clock += dt;
       xrRay = xr.update(dt, timeSec);
@@ -1364,6 +1388,15 @@ export async function start() {
       : '';
     $('use').hidden = !hint;
     $('use').textContent = hint;
+    mobileControls.setInteractState(
+      phase === 'intro'
+        ? { active: true, label: '开始飞行寻找', buttonText: '开始' }
+        : focus === 'ticket'
+        ? { active: true, label: '收下 Phillies 咖啡票', buttonText: '拾取' }
+        : focus
+        ? { active: true, label: '辨认礼帽绅士', buttonText: '交互' }
+        : { active: false, label: '', buttonText: '交互' }
+    );
 
     if (focusRes) {
       xr.highlightPrimaryRay(focusRes.distance, true);

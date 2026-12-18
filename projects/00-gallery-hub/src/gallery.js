@@ -22,7 +22,7 @@ import {
   buildChapterModuleUrl,
   resolveChapterOrigin,
   isStaticPathHosting
-} from '../vendor/vr-kit/archiveState.js?v=20261201-2048';
+} from '../vendor/vr-kit/archiveState.js?v=20261218-mobile';
 import { buildGalleryEnvironment, drawPlaque, drawInscription } from './architecture.js?v=20261201-2048';
 import { createPaintSwirlSystem } from './shaders.js?v=20261201-2048';
 import { GalleryAudio } from './audio.js?v=20261201-2048';
@@ -31,7 +31,8 @@ import { createEndingScene } from './ending.js?v=20261201-2048';
 import { bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { createXRRig } from '../vendor/vr-kit/xrRig.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
-import { createLookControls } from '../vendor/vr-kit/lookControls.js';
+import { createLookControls } from '../vendor/vr-kit/lookControls.js?v=20261218-mobile';
+import { createMobileControls } from '../vendor/vr-kit/mobileControls.js?v=20261218-mobile';
 
 const el = id => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp;
@@ -91,6 +92,16 @@ export async function startGallery() {
   const audio = new GalleryAudio();
   audio.setMuted(Boolean(state.muted), false);
   bindButtonClicks(audio);
+
+  const mobileControls = createMobileControls({
+    theme: 'light',
+    enableFlight: false,
+    onInteract: () => {
+      audio.unlock();
+      triggerInteract();
+    },
+    onUserActivity: () => audio.unlock()
+  });
 
   const spatialUI = createSpatialVRUI({ scene: activeScene, theme: 'light' });
   if (!shouldSkipPrologue) {
@@ -456,11 +467,17 @@ export async function startGallery() {
     const turn = Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'));
     if (turn) camera.rotation.y += turn * 1.65 * dt;
 
-    const forward = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
-    const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
-    if (!forward && !strafe) return;
+    const joy = mobileControls.getMove();
+    const forward = clamp(
+      Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + joy.y,
+      -1,
+      1
+    );
+    const strafe = clamp(Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + joy.x, -1, 1);
+    const mag = Math.hypot(forward, strafe);
+    if (mag < 0.001) return;
     const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3.5 : 2.15;
-    const scale = (speed * dt) / Math.hypot(forward, strafe);
+    const scale = (speed * dt * Math.min(1, mag)) / mag;
     const yaw = camera.rotation.y;
     const dx = (Math.cos(yaw) * strafe - Math.sin(yaw) * forward) * scale;
     const dz = (-Math.sin(yaw) * strafe - Math.cos(yaw) * forward) * scale;
@@ -953,6 +970,12 @@ export async function startGallery() {
       cross.classList.remove('active');
       spatialUI.setFocus({});
       xr.highlightPrimaryRay(null, false);
+      const narrOpen = mode === 'play' && !el('narrativeBox').hidden && !spatialUI.isMenuOpen();
+      mobileControls.setInteractState({
+        active: narrOpen,
+        label: narrOpen ? '继续对话' : '',
+        buttonText: narrOpen ? '继续' : '交互'
+      });
       return;
     }
 
@@ -1114,9 +1137,19 @@ export async function startGallery() {
       guide.hidden = true;
       xr.highlightPrimaryRay(isUnlockedFocus ? activeFocus.distance : null, isUnlockedFocus);
       spatialUI.setFocus({ label: activeFocus.label, worldPoint: activeFocus.worldPoint });
+      mobileControls.setInteractState({
+        active: isUnlockedFocus,
+        label: activeFocus.label,
+        buttonText: activeFocus.type === 'truthInscription' ? '完成' : '交互'
+      });
     } else {
       xr.highlightPrimaryRay(null, false);
       spatialUI.setFocus({ guidePoint: guideTarget });
+      mobileControls.setInteractState({
+        active: !el('narrativeBox').hidden,
+        label: !el('narrativeBox').hidden ? '继续对话' : '',
+        buttonText: !el('narrativeBox').hidden ? '继续' : '交互'
+      });
       if (guideTarget && !xr.isPresenting()) {
         projVec.copy(guideTarget).project(camera);
         const inView = projVec.z < 1 && Math.abs(projVec.x) < 0.94 && Math.abs(projVec.y) < 0.9;
@@ -1742,6 +1775,8 @@ export async function startGallery() {
       showToast(
         fromXR
           ? `请按顺序修复记忆：先指向或贴掌《${nextCh?.title || '阿尔勒的卧室'}》进入第一段记忆。`
+          : mobileControls.isMobile
+          ? `左下角摇杆行走，滑屏环顾，准星对准《${nextCh?.title || '阿尔勒的卧室'}》点右下角「交互」进入。`
           : `请按顺序修复记忆：点击《${nextCh?.title || '阿尔勒的卧室'}》开始修复（WASD 移动，拖拽环顾）。`,
         5.2
       );
@@ -1929,6 +1964,9 @@ export async function startGallery() {
       fadeOpenAlpha = Math.max(0, fadeOpenAlpha - dt * 1.45);
       spatialUI.setTransition(fadeOpenAlpha, fadeColorA, fadeColorB);
     }
+
+    // 仅在手机端非 VR 正常漫游态自动显示虚拟行走摇杆与交互按钮
+    mobileControls.setVisible(mode === 'play' && !xr.isPresenting() && !spatialUI.isMenuOpen());
 
     // 分支 0：全黑开场序幕（桌面全黑 + VR 360° 全黑空间悬浮序幕与「开始修复」按钮）
     if (mode === 'prologue') {

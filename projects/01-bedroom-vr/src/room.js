@@ -10,7 +10,8 @@ import {
   updateVRPrefs,
   buildHubReturnUrl
 } from '../vendor/vr-kit/archiveState.js';
-import { createLookControls } from '../vendor/vr-kit/lookControls.js';
+import { createLookControls } from '../vendor/vr-kit/lookControls.js?v=20261218-mobile';
+import { createMobileControls } from '../vendor/vr-kit/mobileControls.js?v=20261218-mobile';
 import { ArchiveSFX, bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { NATURAL_VERTICAL_FOV, createCrispSparkOptions, installQualityController } from '../vendor/vr-kit/splatQuality.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
@@ -475,6 +476,16 @@ export async function start() {
   const sfx = new ArchiveSFX('room');
   sfx.setMuted(Boolean(state.muted));
   bindButtonClicks(sfx);
+  const mobileControls = createMobileControls({
+    theme: 'dark',
+    enableFlight: false,
+    onInteract: () => {
+      sfx.unlock();
+      interact();
+    },
+    onPause: () => pause(),
+    onUserActivity: () => sfx.unlock()
+  });
   const updateSfxBtn = () => {
     const b = $('sfxBtn');
     if (b) b.textContent = sfx.muted ? '音效：关' : '音效：开';
@@ -563,6 +574,7 @@ export async function start() {
       wasActive = false;
       spatialUI.setFocus({});
       xr.highlightPrimaryRay(null, false);
+      mobileControls.setInteractState({ active: false, label: '' });
       return;
     }
 
@@ -599,9 +611,11 @@ export async function start() {
       $('use').lastElementChild.textContent = aims[stage][1];
       xr.highlightPrimaryRay(d, true);
       spatialUI.setFocus({ label: `扳机 / 伸手 · ${aims[stage][1]}`, worldPoint: spot.clone() });
+      mobileControls.setInteractState({ active: true, label: aims[stage][1] });
     } else {
       xr.highlightPrimaryRay(null, false);
       spatialUI.setFocus({ guidePoint: spot.clone().add(new T.Vector3(0, 0.22, 0)) });
+      mobileControls.setInteractState({ active: false, label: '' });
       if (!xr.isPresenting() && d < 4.5 && along > 0) {
         projected.copy(spot).project(camera);
         if (Math.abs(projected.x) < 0.98 && Math.abs(projected.y) < 0.94) {
@@ -682,11 +696,17 @@ export async function start() {
   function walkDesktop(dt) {
     const turn = Number(down.has('ArrowLeft')) - Number(down.has('ArrowRight'));
     if (turn) camera.rotation.y += turn * 1.65 * dt;
-    const f = Number(down.has('KeyW') || down.has('ArrowUp')) - Number(down.has('KeyS') || down.has('ArrowDown'));
-    const s = Number(down.has('KeyD')) - Number(down.has('KeyA'));
-    if (!f && !s) return;
+    const joy = mobileControls.getMove();
+    const f = T.MathUtils.clamp(
+      Number(down.has('KeyW') || down.has('ArrowUp')) - Number(down.has('KeyS') || down.has('ArrowDown')) + joy.y,
+      -1,
+      1
+    );
+    const s = T.MathUtils.clamp(Number(down.has('KeyD')) - Number(down.has('KeyA')) + joy.x, -1, 1);
+    const mag = Math.hypot(f, s);
+    if (mag < 0.001) return;
     const speed = (down.has('ShiftLeft') || down.has('ShiftRight')) ? 2.8 : 1.55;
-    const t = speed * dt / Math.hypot(f, s);
+    const t = (speed * dt * Math.min(1, mag)) / mag;
     const a = playerRig.rotation.y + camera.rotation.y;
     const dx = (s * Math.cos(a) - f * Math.sin(a)) * t;
     const dz = (-s * Math.sin(a) - f * Math.cos(a)) * t;
@@ -987,6 +1007,7 @@ export async function start() {
     if (proximityLock > 0) proximityLock -= dt;
 
     let xrRay = null;
+    mobileControls.setVisible(mode === 'play' && stage !== 'finished' && !xr.isPresenting() && !spatialUI.isMenuOpen());
     if (mode === 'play') {
       xrRay = xr.update(dt, timeSec);
       if (!xr.isPresenting() && stage !== 'finished' && !spatialUI.isMenuOpen()) {

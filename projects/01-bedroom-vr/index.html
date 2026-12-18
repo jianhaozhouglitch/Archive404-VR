@@ -2,8 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#242d31">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="icon" href="data:,">
   <title>阿尔勒的卧室 VR · 第404号档案馆</title>
   <link rel="stylesheet" href="./src/style.css">
@@ -75,7 +76,7 @@
   </section>
   <output id="stats" hidden></output>
   <script type="module">
-    import('./src/room.js').then(m => m.start()).catch(e => {
+    import('./src/room.js?v=20261218-mobile').then(m => m.start()).catch(e => {
       console.error(e);
       document.querySelector('#opening').textContent = '房间加载失败：' + e.message;
       const b = document.querySelector('#enter');

@@ -2,8 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#9eacbc">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="icon" href="data:,">
   <title>戈尔康达 VR · 第404号档案馆</title>
   <link rel="stylesheet" href="./src/base.css">
@@ -78,7 +79,7 @@
     </div>
   </section>
   <script type="module">
-    import('./src/game.js').then(m => m.start()).catch(e => {
+    import('./src/game.js?v=20261218-mobile').then(m => m.start()).catch(e => {
       console.error(e);
       const op = document.getElementById('opening');
       const en = document.getElementById('enter');

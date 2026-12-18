@@ -9,6 +9,7 @@ const projectsRoot = path.join(rootDir, 'projects');
 const KIT_FILES = [
   'archiveState.js',
   'lookControls.js',
+  'mobileControls.js',
   'sfx.js',
   'spatialUi.js',
   'splatQuality.js',

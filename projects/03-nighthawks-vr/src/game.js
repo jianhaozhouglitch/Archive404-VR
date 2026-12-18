@@ -10,7 +10,8 @@ import {
   updateVRPrefs,
   buildHubReturnUrl
 } from '../vendor/vr-kit/archiveState.js';
-import { createLookControls } from '../vendor/vr-kit/lookControls.js';
+import { createLookControls } from '../vendor/vr-kit/lookControls.js?v=20261218-mobile';
+import { createMobileControls } from '../vendor/vr-kit/mobileControls.js?v=20261218-mobile';
 import { ArchiveSFX, bindButtonClicks } from '../vendor/vr-kit/sfx.js';
 import { NATURAL_VERTICAL_FOV, createCrispSparkOptions, installQualityController } from '../vendor/vr-kit/splatQuality.js';
 import { createSpatialVRUI } from '../vendor/vr-kit/spatialUi.js';
@@ -683,6 +684,16 @@ export async function startGame() {
   const sfx = new ArchiveSFX('cafe');
   sfx.setMuted(Boolean(state.muted));
   bindButtonClicks(sfx);
+  const mobileControls = createMobileControls({
+    theme: 'dark',
+    enableFlight: false,
+    onInteract: () => {
+      sfx.unlock();
+      interact();
+    },
+    onPause: () => pause(),
+    onUserActivity: () => sfx.unlock()
+  });
   const updateSfxBtn = () => {
     const b = el('sfxBtn');
     if (b) b.textContent = sfx.muted ? '音效：关' : '音效：开';
@@ -780,12 +791,18 @@ export async function startGame() {
   function walkDesktop(dt) {
     const turn = Number(keys.has('ArrowLeft')) - Number(keys.has('ArrowRight'));
     if (turn) camera.rotation.y += turn * 1.65 * dt;
-    const ahead = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
-    const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
-    if (!ahead && !strafe) return;
+    const joy = mobileControls.getMove();
+    const ahead = clamp(
+      Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown')) + joy.y,
+      -1,
+      1
+    );
+    const strafe = clamp(Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + joy.x, -1, 1);
+    const mag = Math.hypot(ahead, strafe);
+    if (mag < 0.001) return;
     const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 3.6 : 2;
     const yaw = playerRig.rotation.y + camera.rotation.y;
-    const scale = speed * dt / Math.hypot(ahead, strafe);
+    const scale = (speed * dt * Math.min(1, mag)) / mag;
     const dx = (Math.cos(yaw) * strafe - Math.sin(yaw) * ahead) * scale;
     const dz = (-Math.sin(yaw) * strafe - Math.cos(yaw) * ahead) * scale;
     moveRig(dx, dz);
@@ -924,6 +941,12 @@ export async function startGame() {
       hint.hidden = true;
       spatialUI.setFocus({});
       xr.highlightPrimaryRay(null, false);
+      const subOpen = sceneReady && mode === 'play' && !el('subtitle').hidden && !spatialUI.isMenuOpen();
+      mobileControls.setInteractState({
+        active: subOpen,
+        label: subOpen ? '继续对话' : '',
+        buttonText: subOpen ? '继续' : '交互'
+      });
       return;
     }
 
@@ -971,9 +994,11 @@ export async function startGame() {
       marker.hidden = true;
       xr.highlightPrimaryRay(bestDist, true);
       spatialUI.setFocus({ label: `扳机 / 伸手 · ${focus.label}`, worldPoint: focus.point.clone() });
+      mobileControls.setInteractState({ active: true, label: focus.label, buttonText: '交互' });
     } else {
       hint.hidden = true;
       xr.highlightPrimaryRay(null, false);
+      mobileControls.setInteractState({ active: false, label: '', buttonText: '交互' });
       const gPos = guide ? guide.point.clone().add(new THREE.Vector3(0, 0.22, 0)) : null;
       spatialUI.setFocus({ guidePoint: gPos });
       if (guide && !xr.isPresenting()) {
@@ -1337,6 +1362,7 @@ export async function startGame() {
     if (proximityLock > 0) proximityLock -= dt;
 
     let xrRay = null;
+    mobileControls.setVisible(mode === 'play' && !xr.isPresenting() && !spatialUI.isMenuOpen());
     if (mode === 'play') {
       xrRay = xr.update(dt, timeSec);
       const bow = step === 'greet' || step === 'pouring' || step === 'company' || step === 'hands';

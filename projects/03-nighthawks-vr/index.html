@@ -2,8 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#101512">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="icon" href="data:,">
   <title>夜游者 VR · 第404号档案馆</title>
   <link rel="stylesheet" href="./src/style.css">
@@ -82,7 +83,7 @@
   </section>
   <output id="stats" hidden></output>
   <script type="module">
-    import('./src/game.js?v=20261201-2048').then(m => m.startGame()).then(game => {
+    import('./src/game.js?v=20261218-mobile').then(m => m.startGame()).then(game => {
       window.dispatchEvent(new CustomEvent('archive404:ready', { detail: game }));
     }).catch(error => {
       console.error(error);

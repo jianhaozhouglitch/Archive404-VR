@@ -20,12 +20,18 @@ export function createLookControls({
 }) {
   let dragging = false;
   let activePointerId = null;
+  let activePointerType = 'mouse';
   let downX = 0;
   let downY = 0;
   let lastX = 0;
   let lastY = 0;
   let movedDist = 0;
   let downButton = 0;
+
+  // 禁止移动端浏览器在 3D 画布上触发默认滚动 / 下拉刷新 / 双指缩放
+  if (canvas && canvas.style) {
+    canvas.style.touchAction = 'none';
+  }
 
   let locked = false;
   let lockStartedAt = 0;
@@ -89,17 +95,22 @@ export function createLookControls({
 
   function onPointerDown(e) {
     if (!canLook()) return;
-    if (e.button !== 0 && e.button !== 2) return;
+    const isTouch = e.pointerType === 'touch';
+    if (!isTouch && e.button !== 0 && e.button !== 2) return;
+    // 已有正在拖拽的视角手指时，忽略后续多指误触
+    if (dragging && activePointerId !== null && e.pointerId !== activePointerId) return;
     onUserActivity();
 
-    if (document.pointerLockElement === canvas) {
+    if (!isTouch && document.pointerLockElement === canvas) {
       if (e.button === 0) onClickInteract(e);
       return;
     }
 
+    if (isTouch) e.preventDefault();
     dragging = true;
     activePointerId = e.pointerId;
-    downButton = e.button;
+    activePointerType = e.pointerType || 'mouse';
+    downButton = isTouch ? 0 : e.button;
     downX = lastX = e.clientX;
     downY = lastY = e.clientY;
     movedDist = 0;
@@ -115,6 +126,7 @@ export function createLookControls({
       stopDragging();
       return;
     }
+    if (activePointerType === 'touch') e.preventDefault();
     const dx = e.clientX - lastX;
     const dy = e.clientY - lastY;
     lastX = e.clientX;
@@ -124,14 +136,16 @@ export function createLookControls({
     if (Math.abs(dx) > 160 || Math.abs(dy) > 160) return;
 
     movedDist += Math.hypot(dx, dy);
-    camera.rotation.y -= dx * dragSensitivity;
-    camera.rotation.x = clampPitch(camera.rotation.x - dy * dragSensitivity);
+    const sens = activePointerType === 'touch' ? dragSensitivity * 1.32 : dragSensitivity;
+    camera.rotation.y -= dx * sens;
+    camera.rotation.x = clampPitch(camera.rotation.x - dy * sens);
   }
 
   function onPointerUp(e) {
     if (!dragging) return;
     if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
-    const wasClick = downButton === 0 && movedDist < 6;
+    const tapThreshold = activePointerType === 'touch' ? 12 : 6;
+    const wasClick = downButton === 0 && movedDist < tapThreshold;
     stopDragging();
     if (wasClick && canLook()) {
       onClickInteract(e);

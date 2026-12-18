@@ -375,7 +375,7 @@ export const CHAPTER_MODULE_PATHS = {
   nighthawks: 'src/game.js'
 };
 
-export const CHAPTER_MODULE_VERSION = '20261201-2048';
+export const CHAPTER_MODULE_VERSION = '20261218-mobile';
 
 export function buildChapterModuleUrl(chapterId, config = null) {
   const base = resolveChapterOrigin(chapterId, config);
